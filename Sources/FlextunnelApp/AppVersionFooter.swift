@@ -38,8 +38,14 @@ enum AppVersion {
     /// graduates.
     static let stage = "alpha"
 
-    /// The single line both numbers share.
-    static var summary: String { "Version \(app) \(stage) · core \(core)" }
+    /// The protocol the linked core speaks, read from the library itself (so a
+    /// local FFI build reports its own), e.g. "14". A client reaches a server
+    /// only when this matches the server's `flextunnel --version`
+    /// ("flextunnel 0.0.116 (protocol 14)"), whatever the two core releases are.
+    static var protocolVersion: String { String(flextunnel_protocol_version()) }
+
+    /// The single line all the numbers share.
+    static var summary: String { "Version \(app) \(stage) · core \(core) · protocol \(protocolVersion)" }
 }
 
 /// Centered, quiet version line meant as the last row of a `Form`/`List`.
@@ -51,6 +57,6 @@ struct AppVersionFooter: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .accessibilityLabel("App version \(AppVersion.app), \(AppVersion.stage), flextunnel core \(AppVersion.core)")
+            .accessibilityLabel("App version \(AppVersion.app), \(AppVersion.stage), flextunnel core \(AppVersion.core), protocol \(AppVersion.protocolVersion)")
     }
 }
