@@ -11,7 +11,8 @@ import UIKit
 /// Runs while a forwarding session is up (`setSessionActive`) and the persisted
 /// `enabled` preference is on (off by default, like Termius's opt-in setting).
 /// The preference is offered on the home screen only when Forward ports is
-/// selected. Browser sessions never activate it; see docs/background-keep-alive.md.
+/// selected. Browser sessions never activate it; see
+/// https://flexaccess.dev/flextunnel/ios#keep-alive.
 ///
 /// The accuracy is deliberately coarse (100 km, like Blink's `geo track`) so
 /// fixes come from cell towers rather than the GPS radio, and no fix is ever

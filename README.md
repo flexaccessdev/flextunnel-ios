@@ -14,60 +14,48 @@ root or a TUN device.
 > the app, without a Network Extension, so background suspension interrupts
 > connections. **Forward ports** offers opt-in location keep-alive; browser
 > mode uses normal iOS/WebKit suspension. Expect rough edges around
-> backgrounding, reconnects and WebKit routing. See
-> [background behavior](docs/background-keep-alive.md) and
-> [routing limits](docs/split-tunnel-routing.md).
+> backgrounding, reconnects and WebKit routing.
 
-There are two ways to use the tunnel, chosen on the setup screen:
+There are two ways to use the tunnel, chosen on the setup screen: **Browse the
+web**, an in-app browser that split-routes through an embedded Rust SOCKS5
+proxy, and **Forward ports**, local `localhost` ports that other apps on the
+device (SSH, RDP, databases…) connect to. Either way one session reaches any
+number of servers — its **destinations**, each a name you pick for one server,
+connected when something is first sent to it.
 
-- **Browse the web** — an in-app browser for private-network access, with
-  split routing through an embedded Rust SOCKS5 proxy. With specific domain
-  rules, WebKit sends matching hostname suffixes to the proxy and bypasses it
-  for other hosts; the core applies the precise routes. With `*` or an IP
-  range among them, hostname scoping is disabled and the core classifies
-  proxied requests. Loopback IPs and the device's own addresses bypass WebKit
-  proxying; a server's own loopback is reached by its destination's
-  `<name>.localhost.flextunnel.internal`.
-  Other apps, Safari included, cannot use this proxy.
-- **Forward ports** — run the client without a browser or SOCKS5 listener.
-  Forward local `localhost` ports to private hosts so other apps on the device
-  (SSH, RDP, databases…) can reach them.
+## User guide
 
-Either way one session reaches any number of servers — its **destinations**.
-Each is a name you pick for one server — one DNS label, unique among the
-destinations: `<name>.localhost.flextunnel.internal:<port>` is that port on
-the server itself, and the destination's routes are the other domains and IP
-ranges sent through it. A server is connected when something is first sent to
-it and disconnected after five minutes unused, so starting a session connects
-nothing. The routes are this app's configuration — nothing is learned from a
-server, which still enforces its own routed set. To start from that set, a
-destination's editor has **Fetch from Server**: it asks the server once and
-fills the routes in for you to review and save.
+Using the app is covered by the guide at
+<https://flexaccess.dev/flextunnel/ios>:
 
-## Documentation
+- [Install](https://flexaccess.dev/flextunnel/ios#install) — sign the unsigned
+  IPA from the [releases](https://github.com/flexaccessdev/flextunnel-ios/releases)
+  for your own team and install it.
+- [Auth keys](https://flexaccess.dev/flextunnel/ios#keys),
+  [destinations](https://flexaccess.dev/flextunnel/ios#destinations) and
+  [relays](https://flexaccess.dev/flextunnel/ios#relays).
+- [Browsing](https://flexaccess.dev/flextunnel/ios#browse) and
+  [how the browser routes](https://flexaccess.dev/flextunnel/ios#routing).
+- [Port forwarding](https://flexaccess.dev/flextunnel/ios#port-forwarding),
+  [background keep-alive](https://flexaccess.dev/flextunnel/ios#background) and
+  [troubleshooting](https://flexaccess.dev/flextunnel/ios#troubleshooting).
 
-- [Split-tunnel routing](docs/split-tunnel-routing.md) — destinations and
-  their routes, the two layers that decide tunnel-vs-direct (the Rust core and
-  WebKit `matchDomains`), browser independence from proxy health, the status
-  pages, and verifying the split.
-- [Proxy-only mode & port forwarding](docs/port-forwarding.md) — localhost
-  forwards for other apps, background behavior and troubleshooting.
-- [Background keep-alive](docs/background-keep-alive.md) — the opt-in location
-  session that keeps port forwards alive while backgrounded, where the decision
-  is made, its inactivity limit, and background grace without it. Browser mode
-  deliberately uses normal iOS/WebKit background suspension.
+## Development docs
+
 - [Local FFI development](docs/local-ffi-development.md) — building against a
   local `../flextunnel` Rust checkout instead of the pinned release.
 - [Running CI locally](docs/local-ci.md) — `ci/ci.sh` runs the workflows' checks
   against the working tree here (Simulator build, a launch smoke test, the
-  unsigned-archive assertions, plus opt-in device and FFI builds).
+  unsigned-archive assertions, plus opt-in device and FFI builds), and
+  `ci/e2e.sh` the browser end-to-end UI tests.
   `scripts/run-device-ios-host.sh` builds its own signed Release app, then
   installs and launches it through the Mac paired with the phone.
 - [Building in a macOS VM](docs/deploy-from-a-vm.md) — build and sign in the VM,
   then install from a paired Mac.
-- [Sign an unsigned IPA](docs/signing-unsigned-ipa.md) — verify a release,
-  apply team-owned bundle IDs, sign the widget and app with separate profiles,
-  and preserve the background location configuration.
+- Over-the-air installs: `scripts/serve-ipa-ota.sh` serves a signed `.ipa`
+  through a temporary HTTPS tunnel and prints an `itms-services://` link and QR
+  code, so a dev-signed build installs on the phone with no Mac in the loop
+  (needs the sibling `../devtools`; see `--help`).
 
 ## Prerequisites
 
@@ -107,30 +95,9 @@ no vendored copy to stage. To move to a new release, run
    `#include?`s it, so Xcode and `xcodebuild` sign automatically. You can still
    just pick a Team on the `FlextunnelApp` target in Xcode instead.
 
-3. **Run** on a device or the Simulator. Enter:
-   - *Destinations* — the servers this device reaches. **Add Destination**
-     takes a name of your choosing (one DNS label: letters, digits and
-     hyphens, e.g. `office`),
-     the flextunnel server's iroh endpoint id as *Server node id*, and
-     optionally the domains (`name`, `*.suffix` or `*`) and IP ranges to send
-     through it. The same rule can't be on two destinations; otherwise the
-     most specific rule wins.
-   - *Auth key* — pick from a named key list (Manage… to generate one on the
-     device, paste an existing secret key, or export one); the secrets stay in
-     the Keychain, and the shown public key goes on each server's
-     `authorized_keys_file`. One key identifies this device to every
-     destination.
-   - *Relay URLs* — optional, for every destination; leave blank for iroh
-     defaults. With relay URLs entered, *Relays serve QUIC address discovery*
-     is on unless turned off; turn it off for relays behind a Cloudflare
-     Tunnel or another HTTP-only front, where it can otherwise add a few
-     seconds to each destination's connection — felt on the first page or
-     forwarded connection through it, and again after it was closed for
-     idleness.
-
-   Pick **Browse the web** or **Forward ports**, then tap the start button.
-   Each destination's state and routes, and the bound port, are shown under
-   **Tunnel status** in the browser, or on the port-forwarding screen.
+3. **Run** on a device or the Simulator, and set it up as the
+   [user guide](https://flexaccess.dev/flextunnel/ios#keys) describes: an auth
+   key, the destinations, then **Browse the web** or **Forward ports**.
 
 ## Archive & deploy (signed .ipa)
 
@@ -174,8 +141,9 @@ widget targets) before each release.
 
 The IPA cannot be installed as downloaded. Each user must sign both the main
 app and its WidgetKit extension with separate profiles owned by their Apple
-developer team. See [Sign the unsigned iOS IPA](docs/signing-unsigned-ipa.md)
-for the complete process. The workflow also verifies that the unsigned build
+developer team; the
+[user guide's install section](https://flexaccess.dev/flextunnel/ios#install)
+has the complete process. The workflow also verifies that the unsigned build
 still contains the app's background location mode and usage description.
 
 ## Notes

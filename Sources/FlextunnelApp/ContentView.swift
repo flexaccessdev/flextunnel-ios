@@ -55,7 +55,7 @@ struct ContentView: View {
     // Location-based background keep-alive for forwarding-only sessions. Browser
     // sessions follow WebKit/iOS background suspension normally; opting in is
     // offered only when Forward ports is selected (see BackgroundKeepAlive.swift
-    // and docs/background-keep-alive.md).
+    // and https://flexaccess.dev/flextunnel/ios#keep-alive).
     @StateObject private var keepAlive = BackgroundKeepAlive()
 
     // The client's saved setup: its destinations (the servers it reaches, each

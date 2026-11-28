@@ -177,7 +177,7 @@ job_unsigned() {
 
     # These two are what let the app hold a forwarding session alive in the
     # background; a dropped Info.plist key compiles and links and then quietly
-    # breaks it on device only. See docs/background-keep-alive.md.
+    # breaks it on device only. See https://flexaccess.dev/flextunnel/ios#keep-alive.
     [ "$(plutil -extract UIBackgroundModes.0 raw -o - "$app/Info.plist")" = location ] \
         || die 'the archived app lost its background location mode'
     [ -n "$(plutil -extract NSLocationWhenInUseUsageDescription raw -o - "$app/Info.plist")" ] \
