@@ -8,19 +8,31 @@ final class SessionConfigTests: XCTestCase {
     private func settings(relayURLs: [String], quicAddrDiscovery: Bool) -> ProxyController.Settings {
         ProxyController.Settings(
             destinations: [.init(
-                name: "office", serverNodeID: "node",
+                name: "office", serverNodeID: "node", serverFingerprint: Self.fingerprint,
                 routedDomains: ["*.corp.example"], routedCIDRs: [])],
-            authKey: "ed25519-sec:abc",
+            authKey: "mldsa87-sec:abc",
             socksPort: 0,
             relayURLs: relayURLs,
             relayAuthToken: "",
             relayQuicAddrDiscovery: quicAddrDiscovery)
     }
 
+    private static let fingerprint = "SHA384:" + String(repeating: "A", count: 64)
+
     /// The config as the core reads it: through JSON, as it is sent.
     private func sent(_ s: ProxyController.Settings) throws -> [String: Any] {
         let data = try JSONSerialization.data(withJSONObject: ProxyController.configDict(s))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func testEachDestinationCarriesItsServersFingerprint() throws {
+        let config = try sent(settings(relayURLs: [], quicAddrDiscovery: true))
+        let destinations = try XCTUnwrap(config["destinations"] as? [[String: Any]])
+        XCTAssertEqual(destinations.count, 1)
+        XCTAssertEqual(destinations[0]["name"] as? String, "office")
+        XCTAssertEqual(destinations[0]["server_node_id"] as? String, "node")
+        XCTAssertEqual(destinations[0]["server_fingerprint"] as? String, Self.fingerprint)
+        XCTAssertEqual(config["auth_key"] as? String, "mldsa87-sec:abc")
     }
 
     func testQuicAddrDiscoveryTurnedOffForCustomRelaysIsSent() throws {

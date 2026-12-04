@@ -189,6 +189,13 @@ struct ContentView: View {
                         .listRowBackground(Color.clear)
                     }
 
+                    if proxy.phase != .starting, let blocker = client.fingerprintBlocker {
+                        Text(blocker)
+                            .foregroundStyle(.secondary)
+                            .font(.footnote)
+                            .accessibilityIdentifier("setup.blocker")
+                    }
+
                     if proxy.phase == .failed {
                         Text(proxy.lastError ?? proxy.status)
                             .foregroundStyle(.red)
@@ -510,8 +517,9 @@ struct ContentView: View {
 
     private var canStartProxy: Bool {
         // A listed key always has a parsing secret (the store drops corrupt
-        // records on load), so picked means usable.
-        !client.destinations.isEmpty && selectedKey != nil
+        // records on load), so picked means usable. A destination without
+        // its server's key fingerprint would stop the core from starting.
+        !client.destinations.isEmpty && selectedKey != nil && client.fingerprintBlocker == nil
     }
 
     private func currentSettings() -> ProxyController.Settings {
@@ -520,6 +528,7 @@ struct ContentView: View {
                 .init(
                     name: destination.name,
                     serverNodeID: destination.serverNodeID,
+                    serverFingerprint: destination.serverFingerprint,
                     routedDomains: destination.routedDomains,
                     routedCIDRs: destination.routedCIDRs)
             },
@@ -781,6 +790,12 @@ private struct DestinationRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if !destination.hasValidFingerprint {
+                    Label("No server key fingerprint — tap to enter it",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 Text(routesSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)

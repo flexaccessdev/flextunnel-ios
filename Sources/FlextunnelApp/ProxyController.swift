@@ -37,7 +37,8 @@ final class ProxyController: ObservableObject {
         case connected
         /// The last attempt failed and requests are still waiting on a retry.
         case backoff
-        /// The server refused this client (an unauthorized key, say); requests
+        /// Authentication failed: the server refused this client's key, or did
+        /// not prove the key its fingerprint names; requests
         /// fail at once until the core's next attempt.
         case failed
     }
@@ -207,12 +208,14 @@ final class ProxyController: ObservableObject {
         struct Destination {
             var name: String
             var serverNodeID: String
+            /// The fingerprint (`SHA384:…`) of the key the server has to prove.
+            var serverFingerprint: String
             var routedDomains: [String]
             var routedCIDRs: [String]
         }
 
         var destinations: [Destination]
-        /// The client auth secret key ("ed25519-sec:…"); its public half must
+        /// The client auth secret key ("mldsa87-sec:…"); its public half must
         /// be on every server's authorized-keys file.
         var authKey: String
         /// Loopback SOCKS5 port for browser mode. `nil` means a forwarding-only
@@ -444,6 +447,7 @@ final class ProxyController: ObservableObject {
                 [
                     "name": destination.name,
                     "server_node_id": destination.serverNodeID,
+                    "server_fingerprint": destination.serverFingerprint,
                     "routed_domains": destination.routedDomains,
                     "routed_cidrs": destination.routedCIDRs,
                 ] as [String: Any]

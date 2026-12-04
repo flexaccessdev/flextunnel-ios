@@ -32,7 +32,7 @@
 #     unreachable, and read a server's log.
 #
 # Routing is the client's own configuration: the tests (Sources/FlextunnelUITests)
-# get the server ids, a fresh client secret, the site URL and the control
+# get the server ids and key fingerprints, a fresh client secret, the site URL and the control
 # endpoint through TEST_RUNNER_FLEXTUNNEL_E2E_*, pick the destinations a test
 # runs with — each a name for one of the servers, with the domains and
 # networks sent through it — and hand them to the app, whose Debug-only launch
@@ -93,8 +93,9 @@ print(assets[0].get("digest") or "" if assets else "")' "$asset") \
     mv "$tmp" "$dest"
 }
 
-# The flexaccess-keys tag a flextunnel Cargo.toml (on stdin) depends on.
-keys_tag_of() { sed -n 's/^flexaccess-keys = .*tag = "\([^"]*\)".*/\1/p'; }
+# The flexaccess-keys tag a flextunnel Cargo.lock (on stdin) resolves: the key
+# format comes in through flexaccess-iroh, so only the lock file names it.
+keys_tag_of() { sed -n 's|^source = "git+https://github.com/flexaccessdev/flexaccess-keys?tag=\([^"#]*\)#.*|\1|p' | head -n 1; }
 
 if [ -n "${FLEXTUNNEL_LOCAL_XCFRAMEWORK:-}" ]; then
     command -v cargo >/dev/null || die 'cargo not found (needed to build the local server)'
@@ -103,17 +104,17 @@ if [ -n "${FLEXTUNNEL_LOCAL_XCFRAMEWORK:-}" ]; then
     CARGO_TARGET_DIR=$PWD/$WORK/cargo-target cargo install --locked --quiet \
         --path "$SIBLING/crates/flextunnel-cli" --root "$TOOLS_ROOT" --force
     flextunnel=$TOOLS_ROOT/bin/flextunnel
-    keys_tag=$(keys_tag_of < "$SIBLING/Cargo.toml")
+    keys_tag=$(keys_tag_of < "$SIBLING/Cargo.lock")
 else
     tag=$(sed -n 's#.*/releases/download/\(v[^/]*\)/.*#\1#p' Packages/Flextunnel/Package.swift)
     [ -n "$tag" ] || die 'no pinned release tag in Packages/Flextunnel/Package.swift'
     server_src=$tag
     flextunnel=$RELEASES_ROOT/flextunnel-$tag/flextunnel
     download_release_binary flexaccessdev/flextunnel "$tag" flextunnel-macos-arm64 "$flextunnel"
-    keys_tag=$(curl -fsSL "https://raw.githubusercontent.com/flexaccessdev/flextunnel/$tag/Cargo.toml" \
-        | keys_tag_of) || die "could not read Cargo.toml at flextunnel $tag"
+    keys_tag=$(curl -fsSL "https://raw.githubusercontent.com/flexaccessdev/flextunnel/$tag/Cargo.lock" \
+        | keys_tag_of) || die "could not read Cargo.lock at flextunnel $tag"
 fi
-[ -n "$keys_tag" ] || die 'could not find the flexaccess-keys tag in the flextunnel Cargo.toml'
+[ -n "$keys_tag" ] || die 'could not find the flexaccess-keys tag in the flextunnel Cargo.lock'
 keys=$RELEASES_ROOT/flexaccess-keys-$keys_tag/flexaccess-keys
 download_release_binary flexaccessdev/flexaccess-keys "$keys_tag" flexaccess-keys-macos-arm64 "$keys"
 
@@ -136,6 +137,15 @@ node_id=$("$flextunnel" show-iroh-id -s "$RUN/server.key" --json | json_field en
 plain_node_id=$("$flextunnel" show-iroh-id -s "$RUN/plain-server.key" --json | json_field endpoint_id)
 "$flextunnel" generate-iroh-key -o "$RUN/cidr-server.key" >/dev/null
 cidr_node_id=$("$flextunnel" show-iroh-id -s "$RUN/cidr-server.key" --json | json_field endpoint_id)
+# Each server proves an authentication key of its own, which the client pins
+# by its fingerprint.
+for server in server plain-server cidr-server; do
+    "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null
+done
+fingerprint_of() { "$keys" show-auth-key --fingerprint --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
+fingerprint=$(fingerprint_of server)
+plain_fingerprint=$(fingerprint_of plain-server)
+cidr_fingerprint=$(fingerprint_of cidr-server)
 client=$("$keys" generate-auth-key --json e2e)
 secret=$(json_field private_key <<<"$client")
 json_field authorized_key <<<"$client" >"$RUN/authorized_keys"
@@ -151,6 +161,7 @@ print(*(s.getsockname()[1] for s in socks))')
 
 cat >"$RUN/server.toml" <<EOF
 secret_file = "$PWD/$RUN/server.key"
+auth_key_file = "$PWD/$RUN/server-auth.key"
 authorized_keys_file = "$PWD/$RUN/authorized_keys"
 routed_domains = ["e2e.flextunnel.test", "*.e2e.flextunnel.test", "localhost"]
 
@@ -160,11 +171,13 @@ EOF
 
 cat >"$RUN/plain-server.toml" <<EOF
 secret_file = "$PWD/$RUN/plain-server.key"
+auth_key_file = "$PWD/$RUN/plain-server-auth.key"
 authorized_keys_file = "$PWD/$RUN/authorized_keys"
 EOF
 
 cat >"$RUN/cidr-server.toml" <<EOF
 secret_file = "$PWD/$RUN/cidr-server.key"
+auth_key_file = "$PWD/$RUN/cidr-server-auth.key"
 authorized_keys_file = "$PWD/$RUN/authorized_keys"
 routed_cidrs = ["203.0.113.0/24"]
 EOF
@@ -237,6 +250,9 @@ rm -rf "$RUN/results.xcresult"
 TEST_RUNNER_FLEXTUNNEL_E2E_SERVER_NODE_ID=$node_id \
 TEST_RUNNER_FLEXTUNNEL_E2E_PLAIN_SERVER_NODE_ID=$plain_node_id \
 TEST_RUNNER_FLEXTUNNEL_E2E_CIDR_SERVER_NODE_ID=$cidr_node_id \
+TEST_RUNNER_FLEXTUNNEL_E2E_SERVER_FINGERPRINT=$fingerprint \
+TEST_RUNNER_FLEXTUNNEL_E2E_PLAIN_SERVER_FINGERPRINT=$plain_fingerprint \
+TEST_RUNNER_FLEXTUNNEL_E2E_CIDR_SERVER_FINGERPRINT=$cidr_fingerprint \
 TEST_RUNNER_FLEXTUNNEL_E2E_CONTROL=http://127.0.0.1:$control_port \
 TEST_RUNNER_FLEXTUNNEL_E2E_AUTH_SECRET=$secret \
 TEST_RUNNER_FLEXTUNNEL_E2E_SITE=http://e2e.flextunnel.test:$port \

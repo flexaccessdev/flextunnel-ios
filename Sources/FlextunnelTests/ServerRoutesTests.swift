@@ -5,20 +5,26 @@ import XCTest
 /// the request it sends and the answer it reads. The call itself needs a
 /// server, and is covered by the e2e UI tests.
 final class ServerRoutesTests: XCTestCase {
-    private func request(_ access: ServerRoutes.Access, node: String = "node") throws -> [String: Any] {
-        let json = try XCTUnwrap(ServerRoutes.requestJSON(serverNodeID: node, access: access))
+    private static let fingerprint = "SHA384:" + String(repeating: "A", count: 64)
+
+    private func request(
+        _ access: ServerRoutes.Access, node: String = "node", fingerprint: String = fingerprint
+    ) throws -> [String: Any] {
+        let json = try XCTUnwrap(ServerRoutes.requestJSON(
+            serverNodeID: node, serverFingerprint: fingerprint, access: access))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
     }
 
     func testRequestNamesTheServerTheKeyAndTheRelays() throws {
         let sent = try request(
             ServerRoutes.Access(
-                authKey: "ed25519-sec:abc",
+                authKey: "mldsa87-sec:abc",
                 relayURLs: ["https://a.example", "https://b.example"],
                 relayAuthToken: " token\n", relayQuicAddrDiscovery: true),
-            node: " abcdef\n")
-        XCTAssertEqual(sent["auth_key"] as? String, "ed25519-sec:abc")
+            node: " abcdef\n", fingerprint: " \(Self.fingerprint)\n")
+        XCTAssertEqual(sent["auth_key"] as? String, "mldsa87-sec:abc")
         XCTAssertEqual(sent["server_node_id"] as? String, "abcdef")
+        XCTAssertEqual(sent["server_fingerprint"] as? String, Self.fingerprint)
         XCTAssertEqual(sent["relay_urls"] as? [String], ["https://a.example", "https://b.example"])
         XCTAssertEqual(sent["relay_auth_token"] as? String, "token")
         XCTAssertTrue(sent["relay_quic_addr_discovery"] is NSNull, "on is the core's default")
@@ -26,12 +32,12 @@ final class ServerRoutesTests: XCTestCase {
 
     func testRequestTurnsOffQuicAddrDiscoveryOnlyForCustomRelays() throws {
         let custom = try request(ServerRoutes.Access(
-            authKey: "ed25519-sec:abc", relayURLs: ["https://a.example"],
+            authKey: "mldsa87-sec:abc", relayURLs: ["https://a.example"],
             relayAuthToken: "", relayQuicAddrDiscovery: false))
         XCTAssertEqual(custom["relay_quic_addr_discovery"] as? Bool, false)
 
         let defaults = try request(ServerRoutes.Access(
-            authKey: "ed25519-sec:abc", relayURLs: [],
+            authKey: "mldsa87-sec:abc", relayURLs: [],
             relayAuthToken: "", relayQuicAddrDiscovery: false))
         XCTAssertTrue(
             defaults["relay_quic_addr_discovery"] is NSNull,
@@ -41,10 +47,26 @@ final class ServerRoutesTests: XCTestCase {
     func testRequestLeavesOutAnEmptyRelayToken() throws {
         let sent = try request(
             ServerRoutes.Access(
-                authKey: "ed25519-sec:abc", relayURLs: [], relayAuthToken: "  ",
+                authKey: "mldsa87-sec:abc", relayURLs: [], relayAuthToken: "  ",
                 relayQuicAddrDiscovery: true))
         XCTAssertTrue(sent["relay_auth_token"] is NSNull, "the core refuses a token without relays")
         XCTAssertEqual(sent["relay_urls"] as? [String], [])
+    }
+
+    /// The core's "Authentication failed" is two refusals, which the editor
+    /// tells apart: the server proved another key, or does not know this one.
+    func testAFailedFetchSaysWhichSideRefused() {
+        XCTAssertTrue(DestinationEditSheet.fetchFailureNote(
+            "Authentication failed: the server did not prove the key this client pins for it "
+                + "(SHA384:abc); check the destination's server key fingerprint against the "
+                + "server's own"
+        ).hasPrefix("The server did not prove the key this fingerprint names."))
+        XCTAssertTrue(DestinationEditSheet.fetchFailureNote(
+            "Authentication failed: client key not authorized"
+        ).hasPrefix("The server refused this device's key."))
+        XCTAssertEqual(
+            DestinationEditSheet.fetchFailureNote("Signaling error: timed out"),
+            "Signaling error: timed out")
     }
 
     func testAnswerIsReadIntoTheTwoLists() {

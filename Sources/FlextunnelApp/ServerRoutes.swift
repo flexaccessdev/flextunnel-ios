@@ -8,7 +8,8 @@ import Foundation
 /// This reads the server's half so a destination's editor can offer it. It is
 /// one connection made for the question and closed again, apart from any
 /// session, so it works for a destination that is not saved yet; the server
-/// has to authorize the client's key already, as for any use. The answer is a
+/// has to prove the key the destination's fingerprint names and authorize the
+/// client's key already, as for any use. The answer is a
 /// copy as of the request — nothing applies it, and nothing follows the server
 /// afterwards.
 struct ServerRoutes: Equatable, Sendable {
@@ -17,7 +18,7 @@ struct ServerRoutes: Equatable, Sendable {
 
     /// What the client reaches every server with: its key and its relays.
     struct Access: Equatable, Sendable {
-        /// The auth key's secret ("ed25519-sec:…").
+        /// The auth key's secret ("mldsa87-sec:…").
         var authKey: String
         var relayURLs: [String]
         var relayAuthToken: String
@@ -29,11 +30,16 @@ struct ServerRoutes: Equatable, Sendable {
         let message: String
     }
 
-    /// Ask the server `serverNodeID`. One attempt, a few seconds as a rule and
+    /// Ask the server `serverNodeID`, once it has proven the key
+    /// `serverFingerprint` names. One attempt, a few seconds as a rule and
     /// about a minute against a server that never answers; the blocking call
     /// runs off the main thread.
-    static func fetch(serverNodeID: String, access: Access) async -> Result<ServerRoutes, Failure> {
-        guard let request = requestJSON(serverNodeID: serverNodeID, access: access) else {
+    static func fetch(
+        serverNodeID: String, serverFingerprint: String, access: Access
+    ) async -> Result<ServerRoutes, Failure> {
+        guard let request = requestJSON(
+            serverNodeID: serverNodeID, serverFingerprint: serverFingerprint, access: access)
+        else {
             return .failure(Failure(message: "The request could not be put together."))
         }
         return await withCheckedContinuation { continuation in
@@ -67,12 +73,14 @@ struct ServerRoutes: Equatable, Sendable {
     /// and so on the routes read out of one.
     static let largestAnswer = 1024 * 1024
 
-    /// The FFI's request: the server, and the key and relays to reach it with.
-    static func requestJSON(serverNodeID: String, access: Access) -> String? {
+    /// The FFI's request: the server and the key it has to prove, and the key
+    /// and relays to reach it with.
+    static func requestJSON(serverNodeID: String, serverFingerprint: String, access: Access) -> String? {
         let token = access.relayAuthToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let request: [String: Any] = [
             "auth_key": access.authKey,
             "server_node_id": serverNodeID.trimmingCharacters(in: .whitespacesAndNewlines),
+            "server_fingerprint": serverFingerprint.trimmingCharacters(in: .whitespacesAndNewlines),
             "relay_urls": access.relayURLs,
             "relay_auth_token": token.isEmpty ? NSNull() : token,
             "relay_quic_addr_discovery": ClientStore.quicAddrDiscoverySetting(

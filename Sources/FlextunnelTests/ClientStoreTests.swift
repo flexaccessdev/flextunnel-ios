@@ -133,6 +133,60 @@ final class ClientStoreTests: XCTestCase {
         XCTAssertNil(store.save(destination(name: "c", node: String(repeating: "B", count: 51) + "A")))
     }
 
+    /// A destination needs the fingerprint of its server's key, in the one
+    /// form the core reads (`flexaccess-keys`' `Fingerprint`): `SHA384:` and
+    /// 64 characters of unpadded base64url. One the core could not read
+    /// stops every session from starting, so it is refused when saved.
+    func testServerFingerprintIsRequiredAndMustBeOneTheCoreReads() {
+        XCTAssertEqual(
+            store.save(destination(name: "a", node: "node-a", fingerprint: " "))?.message,
+            "Server key fingerprint is required.")
+        let body = String(repeating: "A", count: 64)
+        let short = String(repeating: "A", count: 63)
+        let invalids: [String] = [
+            "nope", "SHA256:\(body)", "sha384:\(body)", body, Self.nodeID("node-a"),
+            "SHA384:\(short)", "SHA384:\(body)A", "SHA384:\(short.dropLast())==",
+            "SHA384:\(short)+", "SHA384:\(short)/", "SHA384: \(short)",
+        ]
+        for invalid in invalids {
+            let refused = store.save(destination(name: "a", node: "node-a", fingerprint: invalid))?.message ?? ""
+            XCTAssertTrue(refused.hasPrefix("That is not a key fingerprint."), "\(invalid) was accepted")
+        }
+        XCTAssertTrue(store.destinations.isEmpty)
+
+        let urlSafe = "SHA384:" + String(repeating: "az09-_", count: 10) + "AZ-_"
+        XCTAssertNil(store.save(destination(name: "a", node: "node-a", fingerprint: " \(urlSafe)\n")))
+        XCTAssertEqual(store.destinations[0].serverFingerprint, urlSafe, "saved trimmed")
+        // Two servers may prove one key: the node id names the server.
+        XCTAssertNil(store.save(destination(name: "b", node: "node-b", fingerprint: urlSafe)))
+        XCTAssertNil(store.fingerprintBlocker)
+    }
+
+    /// A destination saved before fingerprints were asked for loads without
+    /// one, and holds every session back until it is edited.
+    func testADestinationWithoutAFingerprintLoadsAndBlocksStarting() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClientStoreTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let node = Self.nodeID("node-a")
+        try Data(#"{"authKeyID":"k","relayURLs":"","destinations":[{"id":"1","name":"office","#
+            .appending(#""serverNodeID":"\#(node)","routedDomains":[],"routedCIDRs":[]}]}"#).utf8)
+            .write(to: directory.appendingPathComponent("client.json"))
+
+        let loaded = ClientStore(directory: directory)
+        XCTAssertEqual(loaded.destinations.map(\.name), ["office"])
+        XCTAssertFalse(loaded.destinations[0].hasValidFingerprint)
+        XCTAssertEqual(
+            loaded.fingerprintBlocker,
+            "office has no server key fingerprint. Edit it to enter the one its server shows.")
+
+        var edited = loaded.destinations[0]
+        edited.serverFingerprint = Self.fingerprint
+        XCTAssertNil(loaded.save(edited))
+        XCTAssertNil(loaded.fingerprintBlocker)
+    }
+
     /// The core reads a node id as lowercase hex or as base32 in either case,
     /// and refuses the same key on two destinations however each is written.
     func testOneServerIsOneDestinationHoweverItsIDIsWritten() {
@@ -275,13 +329,19 @@ final class ClientStoreTests: XCTestCase {
     // MARK: - Helpers
 
     private func destination(
-        name: String, node: String, domains: [String] = [], cidrs: [String] = []
+        name: String, node: String, fingerprint: String = fingerprint,
+        domains: [String] = [], cidrs: [String] = []
     ) -> ClientStore.Destination {
         ClientStore.Destination(
             id: UUID().uuidString, name: name,
             serverNodeID: node.hasPrefix("node-") ? Self.nodeID(node) : node,
+            serverFingerprint: fingerprint,
             routedDomains: domains, routedCIDRs: cidrs)
     }
+
+    /// A well-formed server key fingerprint: `SHA384:` and 48 bytes in
+    /// unpadded base64url.
+    nonisolated private static let fingerprint = "SHA384:" + String(repeating: "A", count: 64)
 
     /// A well-formed node id for a test's `node-…` label: 32 bytes made of
     /// the label's own, as hex.
