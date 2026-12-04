@@ -51,6 +51,9 @@ final class BrowserE2ETests: XCTestCase {
 
     private var app: XCUIApplication!
     private var nodes: [Server: String] = [:]
+    /// The fingerprint of the authentication key each server proves; every
+    /// server has a key of its own.
+    private var fingerprints: [Server: String] = [:]
     private var site: String!
     /// A loopback port nothing listens on, for a direct connection that fails.
     private var closedPort: String!
@@ -77,6 +80,9 @@ final class BrowserE2ETests: XCTestCase {
         guard let node = env["FLEXTUNNEL_E2E_SERVER_NODE_ID"],
               let plainNode = env["FLEXTUNNEL_E2E_PLAIN_SERVER_NODE_ID"],
               let cidrNode = env["FLEXTUNNEL_E2E_CIDR_SERVER_NODE_ID"],
+              let fingerprint = env["FLEXTUNNEL_E2E_SERVER_FINGERPRINT"],
+              let plainFingerprint = env["FLEXTUNNEL_E2E_PLAIN_SERVER_FINGERPRINT"],
+              let cidrFingerprint = env["FLEXTUNNEL_E2E_CIDR_SERVER_FINGERPRINT"],
               let control = env["FLEXTUNNEL_E2E_CONTROL"],
               let secret = env["FLEXTUNNEL_E2E_AUTH_SECRET"],
               let site = env["FLEXTUNNEL_E2E_SITE"],
@@ -85,6 +91,7 @@ final class BrowserE2ETests: XCTestCase {
             throw XCTSkip("Run through ci/e2e.sh, which starts the local flextunnel servers.")
         }
         nodes = [.routed: node, .plain: plainNode, .cidr: cidrNode]
+        fingerprints = [.routed: fingerprint, .plain: plainFingerprint, .cidr: cidrFingerprint]
         self.site = site
         self.closedPort = closedPort
         self.forwardPort = forwardPort
@@ -427,6 +434,9 @@ final class BrowserE2ETests: XCTestCase {
         let node = app.textFields["destination.serverNodeID"]
         node.tap()
         node.typeText(nodes[.cidr]!)
+        let fingerprint = app.textFields["destination.serverFingerprint"]
+        fingerprint.tap()
+        fingerprint.typeText(fingerprints[.cidr]!)
 
         // A name another destination already has.
         name.tap()
@@ -455,6 +465,8 @@ final class BrowserE2ETests: XCTestCase {
     /// The editor fills a destination's routes from the server it names: the
     /// server is asked once, before the destination exists and with no
     /// session running, and what it routes lands in the fields to be saved.
+    /// A server that does not prove the key of the fingerprint entered is
+    /// refused first, and nothing is filled in.
     func testFetchFromServerFillsInWhatTheServerRoutes() {
         launch(with: .names)
         XCTAssertTrue(app.navigationBars["flextunnel"].waitForExistence(timeout: 10))
@@ -466,18 +478,45 @@ final class BrowserE2ETests: XCTestCase {
 
         node.tap()
         node.typeText(nodes[.cidr]!)
+        XCTAssertFalse(fetch.isEnabled, "the server's key has no fingerprint yet")
+
+        // Another server's fingerprint: the CIDR server proves its own key.
+        let fingerprint = app.textFields["destination.serverFingerprint"]
+        fingerprint.tap()
+        fingerprint.typeText(fingerprints[.routed]!)
+        XCTAssertTrue(fetch.isEnabled)
+        fetch.tap()
+        let note = app.staticTexts["destination.fetchRoutesNote"]
+        let refused = NSPredicate(format: "label CONTAINS %@", "did not prove the key")
+        wait(for: [expectation(for: refused, evaluatedWith: note)], timeout: Self.loadTimeout)
+        // A multi-line field isn't a plain text field to the test runner.
+        let ranges = app.descendants(matching: .any)["destination.routedCIDRs"]
+        XCTAssertNotEqual(ranges.value as? String, "203.0.113.0/24")
+        snapshot("destination-editor-wrong-fingerprint")
+
+        // Again in a fresh editor, with the server's own fingerprint: typing
+        // over the one-line field would land wherever its cursor is.
+        app.buttons["Cancel"].tap()
+        app.buttons["setup.addDestination"].tap()
+        XCTAssertTrue(node.waitForExistence(timeout: 5))
+        node.tap()
+        node.typeText(nodes[.cidr]!)
+        fingerprint.tap()
+        fingerprint.typeText(fingerprints[.cidr]!)
         XCTAssertTrue(fetch.isEnabled)
         fetch.tap()
 
-        // A multi-line field isn't a plain text field to the test runner.
-        let ranges = app.descendants(matching: .any)["destination.routedCIDRs"]
         let filled = NSPredicate(format: "value == %@", "203.0.113.0/24")
         wait(for: [expectation(for: filled, evaluatedWith: ranges)], timeout: Self.loadTimeout)
-        let note = app.staticTexts["destination.fetchRoutesNote"]
         XCTAssertTrue(note.label.contains("0 domain(s) and 1 IP range(s)"), note.label)
         snapshot("destination-editor-fetched")
 
+        // The form scrolled down to the fingerprint field, and lazily lets go
+        // of rows out of sight: bring the name back first.
         let name = app.textFields["destination.name"]
+        for _ in 0..<3 where !name.isHittable {
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        }
         name.tap()
         name.typeText(Self.cidrName)
         app.buttons["destination.save"].tap()
@@ -754,12 +793,14 @@ final class BrowserE2ETests: XCTestCase {
                 [
                     "name": Self.siteName,
                     "server_node_id": nodes[.routed]!,
+                    "server_fingerprint": fingerprints[.routed]!,
                     "routed_domains": ["e2e.flextunnel.test", "*.e2e.flextunnel.test", "localhost"],
                     "routed_cidrs": [String](),
                 ],
                 [
                     "name": Self.plainName,
                     "server_node_id": nodes[.plain]!,
+                    "server_fingerprint": fingerprints[.plain]!,
                     "routed_domains": [String](),
                     "routed_cidrs": [String](),
                 ],
@@ -769,6 +810,7 @@ final class BrowserE2ETests: XCTestCase {
                 [
                     "name": Self.cidrName,
                     "server_node_id": nodes[.cidr]!,
+                    "server_fingerprint": fingerprints[.cidr]!,
                     "routed_domains": [String](),
                     "routed_cidrs": ["203.0.113.0/24"],
                 ],

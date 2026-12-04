@@ -8,6 +8,7 @@ struct DestinationDraft: Identifiable {
     let isNew: Bool
     var name = ""
     var serverNodeID = ""
+    var serverFingerprint = ""
     var routedDomains = ""
     var routedCIDRs = ""
 
@@ -21,6 +22,7 @@ struct DestinationDraft: Identifiable {
         isNew = false
         name = destination.name
         serverNodeID = destination.serverNodeID
+        serverFingerprint = destination.serverFingerprint
         routedDomains = destination.routedDomains.joined(separator: "\n")
         routedCIDRs = destination.routedCIDRs.joined(separator: "\n")
     }
@@ -31,13 +33,15 @@ struct DestinationDraft: Identifiable {
             id: id,
             name: name,
             serverNodeID: serverNodeID,
+            serverFingerprint: serverFingerprint,
             routedDomains: ClientStore.splitRules(routedDomains),
             routedCIDRs: ClientStore.splitRules(routedCIDRs))
     }
 
     /// Nothing typed yet, so there is nothing to complain about.
     var isPristine: Bool {
-        name.isEmpty && serverNodeID.isEmpty && routedDomains.isEmpty && routedCIDRs.isEmpty
+        name.isEmpty && serverNodeID.isEmpty && serverFingerprint.isEmpty
+            && routedDomains.isEmpty && routedCIDRs.isEmpty
     }
 }
 
@@ -54,7 +58,8 @@ enum RoutesFetch: Equatable {
 }
 
 /// Add or edit one destination: the name a server goes by on this client, the
-/// server's node id, and the further hosts routed through it.
+/// server's node id and the fingerprint of the key it proves, and the further
+/// hosts routed through it.
 struct DestinationEditSheet: View {
     @State var draft: DestinationDraft
     /// The client's key and relays, with which the draft's server can be asked
@@ -85,13 +90,21 @@ struct DestinationEditSheet: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .accessibilityIdentifier("destination.serverNodeID")
+                    TextField("Server key fingerprint (SHA384:…)", text: serverFingerprint)
+                        .font(.callout.monospaced())
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .accessibilityIdentifier("destination.serverFingerprint")
                 } header: {
                     Text("Server")
                 } footer: {
                     Text("The name is yours to pick — one word of letters, digits and "
                         + "hyphens, unique among the destinations. "
                         + "\(RouteTable.loopbackHost(loopbackLabel)) with a port is that port "
-                        + "on the server itself — the server's own localhost.")
+                        + "on the server itself — the server's own localhost. The server "
+                        + "shows its node id and key fingerprint at startup; this device "
+                        + "connects only to a server that proves the key behind the "
+                        + "fingerprint.")
                 }
 
                 Section {
@@ -225,6 +238,9 @@ struct DestinationEditSheet: View {
         if ClientStore.nodeKey(draft.serverNodeID) == nil {
             return "Enter the server node id to fetch the server's own list."
         }
+        if !ClientStore.isFingerprint(draft.serverFingerprint) {
+            return "Enter the server key fingerprint to fetch the server's own list."
+        }
         if routesAccess == nil {
             return "Pick an auth key on the setup screen to fetch the server's own list."
         }
@@ -251,11 +267,23 @@ struct DestinationEditSheet: View {
     /// The server node id. An answer on its way is for the server the id
     /// named, and an outcome shown no longer describes the form.
     private var serverNodeID: Binding<String> {
+        serverField(\.serverNodeID)
+    }
+
+    /// The server key fingerprint: like the node id, part of which server is
+    /// asked — an answer on its way was proven against the one it replaces.
+    private var serverFingerprint: Binding<String> {
+        serverField(\.serverFingerprint)
+    }
+
+    /// A field naming the server to ask: an edit drops an answer on its way
+    /// and the outcome shown.
+    private func serverField(_ field: WritableKeyPath<DestinationDraft, String>) -> Binding<String> {
         Binding(
-            get: { draft.serverNodeID },
+            get: { draft[keyPath: field] },
             set: { edited in
-                guard edited != draft.serverNodeID else { return }
-                draft.serverNodeID = edited
+                guard edited != draft[keyPath: field] else { return }
+                draft[keyPath: field] = edited
                 routesFetch = .idle
             })
     }
@@ -272,6 +300,20 @@ struct DestinationEditSheet: View {
             })
     }
 
+    /// What to say for a failed fetch, from the core's message. Its
+    /// "Authentication failed" covers two refusals: a server that proved
+    /// another key than the fingerprint names, and one that does not know
+    /// this device's key.
+    nonisolated static func fetchFailureNote(_ message: String) -> String {
+        guard message.hasPrefix("Authentication failed") else { return message }
+        if message.contains("did not prove the key") {
+            return "The server did not prove the key this fingerprint names. Check it "
+                + "against the fingerprint the server shows."
+        }
+        return "The server refused this device's key. Put its public key on the "
+            + "server's authorized-keys file first."
+    }
+
     /// Ask the draft's server what it routes and put its lists in the two rule
     /// fields, replacing what they held; a failure leaves them alone. Nothing
     /// is saved — that stays with Save. The editor stays usable meanwhile, and
@@ -280,9 +322,11 @@ struct DestinationEditSheet: View {
         guard let access = routesAccess, routesBlocker == nil, !isFetchingRoutes else { return }
         let request = UUID()
         let node = draft.serverNodeID
+        let fingerprint = draft.serverFingerprint
         routesFetch = .fetching(request)
         Task {
-            let result = await ServerRoutes.fetch(serverNodeID: node, access: access)
+            let result = await ServerRoutes.fetch(
+                serverNodeID: node, serverFingerprint: fingerprint, access: access)
             guard routesFetch == .fetching(request) else { return }
             switch result {
             case .success(let routes):
@@ -296,12 +340,7 @@ struct DestinationEditSheet: View {
                 draft.routedDomains = routes.domains.joined(separator: "\n")
                 draft.routedCIDRs = routes.cidrs.joined(separator: "\n")
             case .failure(let failure):
-                // The core's word for a key the server does not know.
-                let refused = failure.message.hasPrefix("Authentication failed")
-                routesFetch = .failed(refused
-                    ? "The server refused this device's key. Put its public key on the "
-                        + "server's authorized-keys file first."
-                    : failure.message)
+                routesFetch = .failed(Self.fetchFailureNote(failure.message))
             }
         }
     }

@@ -4,7 +4,7 @@ import Foundation
 /// Debug-only hook for the UI tests (`ci/e2e.sh`): when the launch environment
 /// names destinations and a client secret, the setup screen is pointed at them
 /// — an "E2E" auth key, picked, and exactly those destinations — so a test can
-/// tap the CTA instead of typing node ids and pasting a key — and every launch
+/// tap the CTA instead of typing node ids and fingerprints and pasting a key — and every launch
 /// starts with an empty library, so one test's visits and bookmarks don't leak
 /// into the next. Release builds never compile it.
 enum E2ELaunchConfig {
@@ -14,12 +14,14 @@ enum E2ELaunchConfig {
     struct Destination: Decodable {
         var name: String
         var serverNodeID: String
+        var serverFingerprint: String
         var routedDomains: [String]
         var routedCIDRs: [String]
 
         private enum CodingKeys: String, CodingKey {
             case name
             case serverNodeID = "server_node_id"
+            case serverFingerprint = "server_fingerprint"
             case routedDomains = "routed_domains"
             case routedCIDRs = "routed_cidrs"
         }
@@ -32,7 +34,7 @@ enum E2ELaunchConfig {
     }
 
     /// `FLEXTUNNEL_E2E_DESTINATIONS` is a JSON array of
-    /// `{name, server_node_id, routed_domains, routed_cidrs}`.
+    /// `{name, server_node_id, server_fingerprint, routed_domains, routed_cidrs}`.
     static var current: Values? {
         let env = ProcessInfo.processInfo.environment
         guard let json = env["FLEXTUNNEL_E2E_DESTINATIONS"], !json.isEmpty,
@@ -90,6 +92,7 @@ enum E2ELaunchConfig {
                 id: UUID().uuidString,
                 name: destination.name,
                 serverNodeID: destination.serverNodeID,
+                serverFingerprint: destination.serverFingerprint,
                 routedDomains: destination.routedDomains,
                 routedCIDRs: destination.routedCIDRs))
             if let error = saved {

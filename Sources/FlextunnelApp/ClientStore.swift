@@ -30,10 +30,46 @@ final class ClientStore: ObservableObject {
         /// lowercased.
         var name: String
         var serverNodeID: String
+        /// The fingerprint (`SHA384:…`) of the server's authentication key,
+        /// as the server shows it at startup. The server has to prove that key
+        /// on every connection before this client sends it anything. Empty in
+        /// a destination saved before it was asked for: such a destination
+        /// stops a session from starting until it is edited (see
+        /// `fingerprintBlocker`).
+        var serverFingerprint: String
         /// Exact names, `*.suffix` or `*`, sent through this server.
         var routedDomains: [String]
         /// Networks or bare IPs sent through this server.
         var routedCIDRs: [String]
+
+        init(id: String, name: String, serverNodeID: String, serverFingerprint: String,
+             routedDomains: [String], routedCIDRs: [String]) {
+            self.id = id
+            self.name = name
+            self.serverNodeID = serverNodeID
+            self.serverFingerprint = serverFingerprint
+            self.routedDomains = routedDomains
+            self.routedCIDRs = routedCIDRs
+        }
+
+        /// A destination saved without `serverFingerprint` loads with it
+        /// empty, to be entered in its editor, rather than taking the whole
+        /// file down with it.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            serverNodeID = try c.decode(String.self, forKey: .serverNodeID)
+            serverFingerprint = try c.decodeIfPresent(String.self, forKey: .serverFingerprint) ?? ""
+            routedDomains = try c.decode([String].self, forKey: .routedDomains)
+            routedCIDRs = try c.decode([String].self, forKey: .routedCIDRs)
+        }
+
+        /// Whether it has a fingerprint the core takes. Every saved one has,
+        /// but one saved before the fingerprint was asked for.
+        var hasValidFingerprint: Bool {
+            ClientStore.isFingerprint(serverFingerprint)
+        }
 
         /// The routing input the core is given for this destination.
         var routeEntry: RouteTable.Entry {
@@ -116,6 +152,17 @@ final class ClientStore: ObservableObject {
         return false
     }
 
+    /// Why a session can't start with these destinations, if one lacks the
+    /// fingerprint of its server's key: the core refuses the whole session
+    /// for one destination without it.
+    var fingerprintBlocker: String? {
+        guard let missing = destinations.first(where: { !$0.hasValidFingerprint }) else {
+            return nil
+        }
+        return "\(missing.name) has no server key fingerprint. Edit it to enter the one "
+            + "its server shows."
+    }
+
     /// The routing table these destinations make, for labels before a session
     /// has started.
     var routeTable: RouteTable {
@@ -160,6 +207,8 @@ final class ClientStore: ObservableObject {
         }
         result.serverNodeID = destination.serverNodeID
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        result.serverFingerprint = destination.serverFingerprint
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         result.routedDomains = Self.cleaned(destination.routedDomains)
         result.routedCIDRs = Self.cleaned(destination.routedCIDRs)
 
@@ -172,6 +221,14 @@ final class ClientStore: ObservableObject {
             return .failure(.init(
                 message: "That is not a server node id. Paste the id the server prints: "
                     + "64 hex digits, or its 52-character base32 form."))
+        }
+        if result.serverFingerprint.isEmpty {
+            return .failure(.init(message: "Server key fingerprint is required."))
+        }
+        guard Self.isFingerprint(result.serverFingerprint) else {
+            return .failure(.init(
+                message: "That is not a key fingerprint. Paste the one the server shows: "
+                    + "SHA384: and 64 more characters."))
         }
         let others = destinations.filter { $0.id != destination.id }
         if others.contains(where: { $0.name == result.name }) {
@@ -318,6 +375,22 @@ final class ClientStore: ObservableObject {
             return nil
         }
         return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether `text` is a key fingerprint as the core reads one
+    /// (`flexaccess-keys`' `Fingerprint`, after the trim `parse_fingerprint`
+    /// does): `SHA384:` and the 48-byte hash in unpadded base64url, which is
+    /// exactly 64 characters of its alphabet, with no bits left over. That
+    /// form is the only spelling of a fingerprint, so it is also canonical.
+    nonisolated static func isFingerprint(_ text: String) -> Bool {
+        let prefix = "SHA384:"
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix(prefix) else { return false }
+        let encoded = trimmed.utf8.dropFirst(prefix.utf8.count)
+        return encoded.count == 64 && encoded.allSatisfy { byte in
+            (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A)
+                || (byte >= 0x61 && byte <= 0x7A) || byte == 0x2D || byte == 0x5F
+        }
     }
 
     /// A domain rule as the core compares it.

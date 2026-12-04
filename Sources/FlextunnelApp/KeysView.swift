@@ -83,7 +83,7 @@ struct KeysView: View {
             }
             .alert("Enter existing key", isPresented: $showImportAlert) {
                 TextField("Name (e.g. work laptop)", text: $nameField)
-                SecureField("ed25519-sec:…", text: $secretField)
+                SecureField("mldsa87-sec:…", text: $secretField)
                 Button("Add Key") { importKey() }
                 Button("Cancel", role: .cancel) { secretField = "" }
             } message: {
