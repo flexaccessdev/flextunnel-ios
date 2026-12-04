@@ -484,14 +484,21 @@ final class BrowserE2ETests: XCTestCase {
         let fingerprint = app.textFields["destination.serverFingerprint"]
         fingerprint.tap()
         fingerprint.typeText(fingerprints[.routed]!)
+        // Routes of the user's own, which a refused fetch must leave alone.
+        // A multi-line field isn't a plain text field to the test runner.
+        let domains = app.descendants(matching: .any)["destination.routedDomains"]
+        let ranges = app.descendants(matching: .any)["destination.routedCIDRs"]
+        domains.tap()
+        domains.typeText("lab.example")
+        ranges.tap()
+        ranges.typeText("198.51.100.0/24")
         XCTAssertTrue(fetch.isEnabled)
         fetch.tap()
         let note = app.staticTexts["destination.fetchRoutesNote"]
         let refused = NSPredicate(format: "label CONTAINS %@", "did not prove the key")
         wait(for: [expectation(for: refused, evaluatedWith: note)], timeout: Self.loadTimeout)
-        // A multi-line field isn't a plain text field to the test runner.
-        let ranges = app.descendants(matching: .any)["destination.routedCIDRs"]
-        XCTAssertNotEqual(ranges.value as? String, "203.0.113.0/24")
+        XCTAssertEqual(domains.value as? String, "lab.example")
+        XCTAssertEqual(ranges.value as? String, "198.51.100.0/24")
         snapshot("destination-editor-wrong-fingerprint")
 
         // Again in a fresh editor, with the server's own fingerprint: typing
