@@ -8,7 +8,9 @@ client for [flextunnel](https://github.com/flexaccessdev/flextunnel), a SOCKS5-o
 server-side when the target is a hostname. Because the transport is [iroh](https://www.iroh.computer/)
 QUIC (NAT traversal, relay fallback, TLS 1.3), the app dials the server by its
 endpoint id — the server needs no public inbound port, and neither end needs
-root or a TUN device.
+root or a TUN device. Connections are **post-quantum resistant**: an ML-KEM-1024
+key exchange protects the traffic end to end, and the app and the server
+authenticate each other with ML-DSA-87 keys ([what post-quantum covers](https://flexaccess.dev/post-quantum)).
 
 > **Alpha.** Every iOS release is a GitHub prerelease. The tunnel runs inside
 > the app, without a Network Extension, so background suspension interrupts
