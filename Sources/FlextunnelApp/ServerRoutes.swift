@@ -16,13 +16,16 @@ struct ServerRoutes: Equatable, Sendable {
     var domains: [String]
     var cidrs: [String]
 
-    /// What the client reaches every server with: its key and its relays.
+    /// What the client reaches every server with: its key, its relays and
+    /// the direct paths it keeps off.
     struct Access: Equatable, Sendable {
         /// The auth key's secret ("mldsa87-sec:…").
         var authKey: String
         var relayURLs: [String]
         var relayAuthToken: String
         var relayQuicAddrDiscovery: Bool
+        var excludeVPNPaths: Bool
+        var excludeDirectPaths: [String]
     }
 
     /// Why a server gave no routes, as the core put it.
@@ -73,8 +76,8 @@ struct ServerRoutes: Equatable, Sendable {
     /// and so on the routes read out of one.
     static let largestAnswer = 1024 * 1024
 
-    /// The FFI's request: the server and the key it has to prove, and the key
-    /// and relays to reach it with.
+    /// The FFI's request: the server and the key it has to prove, and the
+    /// key, relays and direct-path exclusions to reach it with.
     static func requestJSON(serverNodeID: String, serverFingerprint: String, access: Access) -> String? {
         let token = access.relayAuthToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let request: [String: Any] = [
@@ -85,6 +88,8 @@ struct ServerRoutes: Equatable, Sendable {
             "relay_auth_token": token.isEmpty ? NSNull() : token,
             "relay_quic_addr_discovery": ClientStore.quicAddrDiscoverySetting(
                 relayURLs: access.relayURLs, enabled: access.relayQuicAddrDiscovery),
+            "exclude_vpn_paths": access.excludeVPNPaths,
+            "exclude_direct_paths": access.excludeDirectPaths,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
         return String(data: data, encoding: .utf8)

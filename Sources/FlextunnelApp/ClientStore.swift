@@ -87,24 +87,32 @@ final class ClientStore: ObservableObject {
         var authKeyID: String
         var relayURLs: String
         var relayQuicAddrDiscovery: Bool
+        var excludeVPNPaths: Bool
+        var excludeDirectPaths: String
         var destinations: [Destination]
 
         init(authKeyID: String, relayURLs: String, relayQuicAddrDiscovery: Bool,
-             destinations: [Destination]) {
+             excludeVPNPaths: Bool, excludeDirectPaths: String, destinations: [Destination]) {
             self.authKeyID = authKeyID
             self.relayURLs = relayURLs
             self.relayQuicAddrDiscovery = relayQuicAddrDiscovery
+            self.excludeVPNPaths = excludeVPNPaths
+            self.excludeDirectPaths = excludeDirectPaths
             self.destinations = destinations
         }
 
-        /// A file without `relayQuicAddrDiscovery` has it on: that is the
-        /// setting's default, as it is the core's.
+        /// A file without `relayQuicAddrDiscovery` or `excludeVPNPaths` has
+        /// it on, and one without `excludeDirectPaths` has none: those are the
+        /// settings' defaults, as they are the core's.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             authKeyID = try c.decode(String.self, forKey: .authKeyID)
             relayURLs = try c.decode(String.self, forKey: .relayURLs)
             relayQuicAddrDiscovery =
                 try c.decodeIfPresent(Bool.self, forKey: .relayQuicAddrDiscovery) ?? true
+            excludeVPNPaths = try c.decodeIfPresent(Bool.self, forKey: .excludeVPNPaths) ?? true
+            excludeDirectPaths =
+                try c.decodeIfPresent(String.self, forKey: .excludeDirectPaths) ?? ""
             destinations = try c.decode([Destination].self, forKey: .destinations)
         }
     }
@@ -131,6 +139,24 @@ final class ClientStore: ObservableObject {
         didSet { if relayQuicAddrDiscovery != oldValue { persist() } }
     }
 
+    /// Whether every destination's connection is kept off direct paths
+    /// through the device's other VPNs (Tailscale, WireGuard and the like;
+    /// one that carries the default route is the uplink and stays in use).
+    /// On by default, as in the core: a server on the same VPN as the device
+    /// is otherwise reached through it, tunnel inside tunnel. Off is for a
+    /// server reachable only through a VPN. A connection kept off its only
+    /// direct path uses the relay.
+    @Published var excludeVPNPaths: Bool {
+        didSet { if excludeVPNPaths != oldValue { persist() } }
+    }
+
+    /// Networks (CIDR) or addresses whose direct paths are kept off as well,
+    /// as typed — for a VPN the detection misses (ZeroTier, OpenVPN in tap
+    /// mode). Split with `splitRules` when a session starts.
+    @Published var excludeDirectPaths: String {
+        didSet { if excludeDirectPaths != oldValue { persist() } }
+    }
+
     private let fileURL: URL
 
     init(directory: URL? = nil) {
@@ -141,6 +167,31 @@ final class ClientStore: ObservableObject {
         authKeyID = document?.authKeyID ?? ""
         relayURLs = document?.relayURLs ?? ""
         relayQuicAddrDiscovery = document?.relayQuicAddrDiscovery ?? true
+        excludeVPNPaths = document?.excludeVPNPaths ?? true
+        excludeDirectPaths = document?.excludeDirectPaths ?? ""
+    }
+
+    /// The excluded-networks field, split into its entries.
+    var excludeDirectPathList: [String] {
+        Self.splitRules(excludeDirectPaths)
+    }
+
+    /// Why a session can't start with this excluded-networks field, if an
+    /// entry is neither a network nor an address: the core refuses the whole
+    /// session for one (`DirectPaths::from_settings`).
+    var excludeDirectPathsBlocker: String? {
+        Self.excludeDirectPathsProblem(excludeDirectPathList)
+    }
+
+    /// The first entry of `networks` the core would refuse as a direct path
+    /// to keep off, as a message; nil when it takes them all. It takes a
+    /// network in CIDR notation, host bits and all, or a bare address.
+    nonisolated static func excludeDirectPathsProblem(_ networks: [String]) -> String? {
+        guard let bad = networks.first(where: { RouteTable.networkKey($0) == nil }) else {
+            return nil
+        }
+        return "\(bad) under Excluded networks is not a network such as 10.147.0.0/16, "
+            + "nor an IP address."
     }
 
     /// `relay_quic_addr_discovery` as the FFI takes it: `false` only when it
@@ -411,7 +462,9 @@ final class ClientStore: ObservableObject {
         JSONStore.save(
             Document(
                 authKeyID: authKeyID, relayURLs: relayURLs,
-                relayQuicAddrDiscovery: relayQuicAddrDiscovery, destinations: destinations),
+                relayQuicAddrDiscovery: relayQuicAddrDiscovery,
+                excludeVPNPaths: excludeVPNPaths, excludeDirectPaths: excludeDirectPaths,
+                destinations: destinations),
             to: fileURL)
     }
 }

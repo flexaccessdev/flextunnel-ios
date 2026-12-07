@@ -20,7 +20,8 @@ final class ServerRoutesTests: XCTestCase {
             ServerRoutes.Access(
                 authKey: "mldsa87-sec:abc",
                 relayURLs: ["https://a.example", "https://b.example"],
-                relayAuthToken: " token\n", relayQuicAddrDiscovery: true),
+                relayAuthToken: " token\n", relayQuicAddrDiscovery: true,
+                excludeVPNPaths: true, excludeDirectPaths: []),
             node: " abcdef\n", fingerprint: " \(Self.fingerprint)\n")
         XCTAssertEqual(sent["auth_key"] as? String, "mldsa87-sec:abc")
         XCTAssertEqual(sent["server_node_id"] as? String, "abcdef")
@@ -33,22 +34,34 @@ final class ServerRoutesTests: XCTestCase {
     func testRequestTurnsOffQuicAddrDiscoveryOnlyForCustomRelays() throws {
         let custom = try request(ServerRoutes.Access(
             authKey: "mldsa87-sec:abc", relayURLs: ["https://a.example"],
-            relayAuthToken: "", relayQuicAddrDiscovery: false))
+            relayAuthToken: "", relayQuicAddrDiscovery: false,
+            excludeVPNPaths: true, excludeDirectPaths: []))
         XCTAssertEqual(custom["relay_quic_addr_discovery"] as? Bool, false)
 
         let defaults = try request(ServerRoutes.Access(
             authKey: "mldsa87-sec:abc", relayURLs: [],
-            relayAuthToken: "", relayQuicAddrDiscovery: false))
+            relayAuthToken: "", relayQuicAddrDiscovery: false,
+            excludeVPNPaths: true, excludeDirectPaths: []))
         XCTAssertTrue(
             defaults["relay_quic_addr_discovery"] is NSNull,
             "the core refuses the setting with the default relays")
+    }
+
+    func testRequestCarriesTheDirectPathsKeptOff() throws {
+        let sent = try request(ServerRoutes.Access(
+            authKey: "mldsa87-sec:abc", relayURLs: [], relayAuthToken: "",
+            relayQuicAddrDiscovery: true,
+            excludeVPNPaths: false, excludeDirectPaths: ["10.147.0.0/16", "fd7a::1"]))
+        XCTAssertEqual(sent["exclude_vpn_paths"] as? Bool, false)
+        XCTAssertEqual(sent["exclude_direct_paths"] as? [String], ["10.147.0.0/16", "fd7a::1"])
     }
 
     func testRequestLeavesOutAnEmptyRelayToken() throws {
         let sent = try request(
             ServerRoutes.Access(
                 authKey: "mldsa87-sec:abc", relayURLs: [], relayAuthToken: "  ",
-                relayQuicAddrDiscovery: true))
+                relayQuicAddrDiscovery: true,
+                excludeVPNPaths: true, excludeDirectPaths: []))
         XCTAssertTrue(sent["relay_auth_token"] is NSNull, "the core refuses a token without relays")
         XCTAssertEqual(sent["relay_urls"] as? [String], [])
     }

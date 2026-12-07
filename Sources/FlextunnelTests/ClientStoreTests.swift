@@ -21,6 +21,51 @@ final class ClientStoreTests: XCTestCase {
         XCTAssertEqual(store.authKeyID, "")
         XCTAssertEqual(store.relayURLs, "")
         XCTAssertTrue(store.relayQuicAddrDiscovery)
+        XCTAssertTrue(store.excludeVPNPaths)
+        XCTAssertEqual(store.excludeDirectPaths, "")
+        XCTAssertNil(store.excludeDirectPathsBlocker)
+    }
+
+    func testDirectPathExclusionsPersist() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClientStoreTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("client.json")
+
+        let first = ClientStore(directory: directory)
+        first.excludeVPNPaths = false
+        first.excludeDirectPaths = "10.147.0.0/16, fd7a::1"
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            if let data = try? Data(contentsOf: file),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               json["excludeVPNPaths"] as? Bool == false,
+               json["excludeDirectPaths"] as? String == "10.147.0.0/16, fd7a::1" { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let loaded = ClientStore(directory: directory)
+        XCTAssertFalse(loaded.excludeVPNPaths)
+        XCTAssertEqual(loaded.excludeDirectPathList, ["10.147.0.0/16", "fd7a::1"])
+    }
+
+    /// The core's `DirectPaths::from_settings`: a network in CIDR notation,
+    /// host bits and all, or a bare address of either family; anything else
+    /// stops the session from starting.
+    func testExcludedNetworksAreOnesTheCoreReads() {
+        store.excludeDirectPaths = " 10.147.0.0/16,\n10.147.1.5/16 192.168.1.1 fd7a::/48 "
+        XCTAssertEqual(
+            store.excludeDirectPathList,
+            ["10.147.0.0/16", "10.147.1.5/16", "192.168.1.1", "fd7a::/48"])
+        XCTAssertNil(store.excludeDirectPathsBlocker)
+
+        for bad in ["zt0", "10.147/16", "10.147.0.0/33", "fe80::1%en0", "10.0.0.0/-0"] {
+            store.excludeDirectPaths = "10.0.0.0/8, \(bad)"
+            XCTAssertEqual(
+                store.excludeDirectPathsBlocker,
+                "\(bad) under Excluded networks is not a network such as 10.147.0.0/16, "
+                    + "nor an IP address.",
+                bad)
+        }
     }
 
     func testRelayQuicAddrDiscoveryPersists() async throws {
@@ -54,6 +99,8 @@ final class ClientStoreTests: XCTestCase {
         let loaded = ClientStore(directory: directory)
         XCTAssertEqual(loaded.authKeyID, "k", "the rest of the file still loads")
         XCTAssertTrue(loaded.relayQuicAddrDiscovery)
+        XCTAssertTrue(loaded.excludeVPNPaths)
+        XCTAssertEqual(loaded.excludeDirectPaths, "")
     }
 
     func testSaveNormalizesTheFields() {

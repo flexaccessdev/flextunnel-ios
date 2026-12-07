@@ -136,11 +136,33 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Keep connections off other VPNs", isOn: $client.excludeVPNPaths)
+                            .accessibilityIdentifier("setup.excludeVPNPaths")
+                        Text("A server on the same VPN as this device (Tailscale, WireGuard "
+                            + "and the like) is otherwise reached through that VPN, tunnel "
+                            + "inside tunnel. Kept off it, the connection takes another "
+                            + "direct path, or the relay when there is none. Turn off for a "
+                            + "server reachable only through a VPN.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    LabeledField("Excluded networks", hint: "optional, e.g. 10.147.0.0/16") {
+                        TextField("", text: $client.excludeDirectPaths)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            .keyboardType(.numbersAndPunctuation)
+                            .accessibilityIdentifier("setup.excludeDirectPaths")
+                        Text("Networks or addresses kept off as well, for a VPN the "
+                            + "detection misses, such as ZeroTier.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
                     Text("This device")
                 } footer: {
-                    Text("One key and one relay list for every destination. Put the "
-                        + "public key on each server's authorized-keys file.")
+                    Text("One key, one relay list and one set of VPN rules for every "
+                        + "destination. Put the public key on each server's "
+                        + "authorized-keys file.")
                 }
 
                 // Both modes share the config above; pick one, and the single
@@ -189,7 +211,8 @@ struct ContentView: View {
                         .listRowBackground(Color.clear)
                     }
 
-                    if proxy.phase != .starting, let blocker = client.fingerprintBlocker {
+                    if proxy.phase != .starting,
+                       let blocker = client.fingerprintBlocker ?? client.excludeDirectPathsBlocker {
                         Text(blocker)
                             .foregroundStyle(.secondary)
                             .font(.footnote)
@@ -519,7 +542,9 @@ struct ContentView: View {
         // A listed key always has a parsing secret (the store drops corrupt
         // records on load), so picked means usable. A destination without
         // its server's key fingerprint would stop the core from starting.
+        // Nor would an excluded network the core can't read.
         !client.destinations.isEmpty && selectedKey != nil && client.fingerprintBlocker == nil
+            && client.excludeDirectPathsBlocker == nil
     }
 
     private func currentSettings() -> ProxyController.Settings {
@@ -539,7 +564,9 @@ struct ContentView: View {
             socksPort: sessionMode == .browser ? 0 : nil,
             relayURLs: relayURLList,
             relayAuthToken: relayAuthToken,
-            relayQuicAddrDiscovery: client.relayQuicAddrDiscovery
+            relayQuicAddrDiscovery: client.relayQuicAddrDiscovery,
+            excludeVPNPaths: client.excludeVPNPaths,
+            excludeDirectPaths: client.excludeDirectPathList
         )
     }
 
@@ -552,13 +579,16 @@ struct ContentView: View {
     }
 
     /// What a destination's editor asks its server with (see `ServerRoutes`):
-    /// the picked key and the relays as the fields hold them now, exactly what
-    /// a session started this moment would use. Nil until a key is picked.
+    /// the picked key, the relays and the direct paths kept off as the fields
+    /// hold them now, exactly what a session started this moment would use.
+    /// Nil until a key is picked.
     private var routesAccess: ServerRoutes.Access? {
         guard let key = selectedKey else { return nil }
         return ServerRoutes.Access(
             authKey: key.secret, relayURLs: relayURLList, relayAuthToken: relayAuthToken,
-            relayQuicAddrDiscovery: client.relayQuicAddrDiscovery)
+            relayQuicAddrDiscovery: client.relayQuicAddrDiscovery,
+            excludeVPNPaths: client.excludeVPNPaths,
+            excludeDirectPaths: client.excludeDirectPathList)
     }
 
     /// Prefill the Keychain-backed relay token on first appearance (the auth

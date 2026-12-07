@@ -5,7 +5,10 @@ import XCTest
 /// session's settings. Starting a session needs the core, and is covered by
 /// the e2e UI tests.
 final class SessionConfigTests: XCTestCase {
-    private func settings(relayURLs: [String], quicAddrDiscovery: Bool) -> ProxyController.Settings {
+    private func settings(
+        relayURLs: [String], quicAddrDiscovery: Bool,
+        excludeVPNPaths: Bool = true, excludeDirectPaths: [String] = []
+    ) -> ProxyController.Settings {
         ProxyController.Settings(
             destinations: [.init(
                 name: "office", serverNodeID: "node", serverFingerprint: Self.fingerprint,
@@ -14,7 +17,9 @@ final class SessionConfigTests: XCTestCase {
             socksPort: 0,
             relayURLs: relayURLs,
             relayAuthToken: "",
-            relayQuicAddrDiscovery: quicAddrDiscovery)
+            relayQuicAddrDiscovery: quicAddrDiscovery,
+            excludeVPNPaths: excludeVPNPaths,
+            excludeDirectPaths: excludeDirectPaths)
     }
 
     private static let fingerprint = "SHA384:" + String(repeating: "A", count: 64)
@@ -44,6 +49,20 @@ final class SessionConfigTests: XCTestCase {
     func testQuicAddrDiscoveryOnIsLeftToTheCoresDefault() throws {
         let config = try sent(settings(relayURLs: ["https://relay.example"], quicAddrDiscovery: true))
         XCTAssertTrue(config["relay_quic_addr_discovery"] is NSNull)
+    }
+
+    func testOtherVPNsAreKeptOffByDefault() throws {
+        let config = try sent(settings(relayURLs: [], quicAddrDiscovery: true))
+        XCTAssertEqual(config["exclude_vpn_paths"] as? Bool, true)
+        XCTAssertEqual(config["exclude_direct_paths"] as? [String], [])
+    }
+
+    func testTheDirectPathsKeptOffAreSent() throws {
+        let config = try sent(settings(
+            relayURLs: [], quicAddrDiscovery: true,
+            excludeVPNPaths: false, excludeDirectPaths: ["10.147.0.0/16", "fd7a::1"]))
+        XCTAssertEqual(config["exclude_vpn_paths"] as? Bool, false)
+        XCTAssertEqual(config["exclude_direct_paths"] as? [String], ["10.147.0.0/16", "fd7a::1"])
     }
 
     func testQuicAddrDiscoveryIsNotSentWithTheDefaultRelays() throws {
