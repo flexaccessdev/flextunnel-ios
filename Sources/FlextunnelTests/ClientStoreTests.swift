@@ -48,17 +48,24 @@ final class ClientStoreTests: XCTestCase {
         XCTAssertEqual(loaded.excludeDirectPathList, ["10.147.0.0/16", "fd7a::1"])
     }
 
-    /// The core's `DirectPaths::from_settings`: a network in CIDR notation,
-    /// host bits and all, or a bare address of either family; anything else
-    /// stops the session from starting.
+    /// The core's `DirectPaths::from_settings`: a network as `ipnet` reads
+    /// one, host bits and leading zeros in the prefix and all, or a bare
+    /// address of either family; anything else stops the session from
+    /// starting.
     func testExcludedNetworksAreOnesTheCoreReads() {
-        store.excludeDirectPaths = " 10.147.0.0/16,\n10.147.1.5/16 192.168.1.1 fd7a::/48 "
+        store.excludeDirectPaths =
+            " 10.147.0.0/16,\n10.147.1.5/16 192.168.1.1 fd7a::/48 10.0.0.0/08 fd7a::/048 0.0.0.0/00 "
         XCTAssertEqual(
             store.excludeDirectPathList,
-            ["10.147.0.0/16", "10.147.1.5/16", "192.168.1.1", "fd7a::/48"])
+            ["10.147.0.0/16", "10.147.1.5/16", "192.168.1.1", "fd7a::/48",
+             "10.0.0.0/08", "fd7a::/048", "0.0.0.0/00"])
         XCTAssertNil(store.excludeDirectPathsBlocker)
 
-        for bad in ["zt0", "10.147/16", "10.147.0.0/33", "fe80::1%en0", "10.0.0.0/-0"] {
+        // A zero-width space is no whitespace to the core's trim, so it stays
+        // in the entry the core is sent.
+        for bad in ["zt0", "10.147/16", "10.147.0.0/33", "fe80::1%en0", "10.0.0.0/-0",
+                    "10.0.0.0/008", "fd7a::/0128", "fd7a::/129", "10.0.0.0/", "10.0.0.0/8\u{200B}",
+                    "10.0.0.0/8/8", "010.0.0.0/8"] {
             store.excludeDirectPaths = "10.0.0.0/8, \(bad)"
             XCTAssertEqual(
                 store.excludeDirectPathsBlocker,

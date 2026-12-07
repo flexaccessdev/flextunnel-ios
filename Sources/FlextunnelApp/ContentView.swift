@@ -142,8 +142,12 @@ struct ContentView: View {
                         Text("A server on the same VPN as this device (Tailscale, WireGuard "
                             + "and the like) is otherwise reached through that VPN, tunnel "
                             + "inside tunnel. Kept off it, the connection takes another "
-                            + "direct path, or the relay when there is none. Turn off for a "
-                            + "server reachable only through a VPN.")
+                            + "direct path, or the relay when there is none. A VPN that "
+                            + "carries all of this device's traffic, such as one using an "
+                            + "exit node, is not kept off. Turn off for a server reachable "
+                            + "only through a VPN, and turn it off on that server too: each "
+                            + "end keeps only itself off, and the server otherwise sends "
+                            + "through the relay.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

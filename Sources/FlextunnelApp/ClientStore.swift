@@ -171,6 +171,25 @@ final class ClientStore: ObservableObject {
         excludeDirectPaths = document?.excludeDirectPaths ?? ""
     }
 
+    /// Whether the core takes `entry`, exactly as it is sent, as a direct
+    /// path to keep off (`DirectPaths::from_settings`): a bare address, or an
+    /// address, `/` and a prefix length as `ipnet` reads one — decimal digits,
+    /// leading zeros allowed, at most 2 of them for IPv4 and 3 for IPv6, up to
+    /// the address's bits; host bits are allowed. Nothing is trimmed: the
+    /// split that made `entry` already dropped the whitespace the core trims.
+    nonisolated static func isDirectPathEntry(_ entry: String) -> Bool {
+        let parts = entry.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count <= 2, let first = parts.first,
+              let address = RouteTable.addressBytes(String(first)) else { return false }
+        guard parts.count == 2 else { return true }
+        let prefix = parts[1].utf8
+        let maxDigits = address.count == 4 ? 2 : 3
+        guard !prefix.isEmpty, prefix.count <= maxDigits,
+              prefix.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+              let bits = Int(String(parts[1])) else { return false }
+        return bits <= address.count * 8
+    }
+
     /// The excluded-networks field, split into its entries.
     var excludeDirectPathList: [String] {
         Self.splitRules(excludeDirectPaths)
@@ -184,10 +203,9 @@ final class ClientStore: ObservableObject {
     }
 
     /// The first entry of `networks` the core would refuse as a direct path
-    /// to keep off, as a message; nil when it takes them all. It takes a
-    /// network in CIDR notation, host bits and all, or a bare address.
+    /// to keep off, as a message; nil when it takes them all.
     nonisolated static func excludeDirectPathsProblem(_ networks: [String]) -> String? {
-        guard let bad = networks.first(where: { RouteTable.networkKey($0) == nil }) else {
+        guard let bad = networks.first(where: { !isDirectPathEntry($0) }) else {
             return nil
         }
         return "\(bad) under Excluded networks is not a network such as 10.147.0.0/16, "
