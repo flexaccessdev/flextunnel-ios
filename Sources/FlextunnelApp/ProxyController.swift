@@ -137,12 +137,13 @@ final class ProxyController: ObservableObject {
     @Published private(set) var excludeVPNPaths = true
     @Published private(set) var excludeDirectPaths: [String] = []
 
-    /// The direct paths the running session keeps off, for the status
-    /// screens: whether other VPNs' are, then any networks named, one per line.
+    /// The running session's direct-path settings, for the status screens:
+    /// the settings as set, by their setup labels, not a claim about which
+    /// paths are in use — a VPN carrying the default route stays in use.
     var directPathsDescription: String {
-        let vpn = excludeVPNPaths ? "other VPNs kept off" : "other VPNs allowed"
+        let vpn = "Keep connections off other VPNs: " + (excludeVPNPaths ? "on" : "off")
         guard !excludeDirectPaths.isEmpty else { return vpn }
-        return vpn + "\nkept off: " + excludeDirectPaths.joined(separator: "\n")
+        return vpn + "\nExcluded networks: " + excludeDirectPaths.joined(separator: ", ")
     }
 
     /// Called (on the main actor) from the poll loop when the Live-Activity-

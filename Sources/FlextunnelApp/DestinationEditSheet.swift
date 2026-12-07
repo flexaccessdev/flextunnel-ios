@@ -241,8 +241,12 @@ struct DestinationEditSheet: View {
         if !ClientStore.isFingerprint(draft.serverFingerprint) {
             return "Enter the server key fingerprint to fetch the server's own list."
         }
-        if routesAccess == nil {
+        guard let access = routesAccess else {
             return "Pick an auth key on the setup screen to fetch the server's own list."
+        }
+        // The core refuses the request for it before asking the server.
+        if let problem = ClientStore.excludeDirectPathsProblem(access.excludeDirectPaths) {
+            return problem + " Correct it on the setup screen to fetch the server's own list."
         }
         return nil
     }

@@ -623,6 +623,26 @@ final class BrowserE2ETests: XCTestCase {
         XCTAssertTrue(blocker.label.contains("zt0 under Excluded networks"), blocker.label)
         snapshot("setup-excluded-network-refused")
 
+        // Fetch from Server is held back by it too, saying which field.
+        let add = app.buttons["setup.addDestination"]
+        for _ in 0..<8 where !(add.exists && add.isHittable) {
+            app.swipeDown()
+        }
+        add.tap()
+        let node = app.textFields["destination.serverNodeID"]
+        XCTAssertTrue(node.waitForExistence(timeout: 5))
+        node.tap()
+        node.typeText(nodes[.cidr]!)
+        let fingerprint = app.textFields["destination.serverFingerprint"]
+        fingerprint.tap()
+        fingerprint.typeText(fingerprints[.cidr]!)
+        XCTAssertFalse(app.buttons["destination.fetchRoutes"].isEnabled)
+        let note = app.staticTexts["destination.fetchRoutesNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(note.label.contains("zt0 under Excluded networks"), note.label)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["flextunnel"].waitForExistence(timeout: 5))
+
         for _ in 0..<8 where !(networks.exists && networks.isHittable) {
             app.swipeDown()
         }
@@ -636,8 +656,8 @@ final class BrowserE2ETests: XCTestCase {
         app.buttons["browser.tunnelStatus"].tap()
         let paths = app.staticTexts["tunnelStatus.directPaths"]
         reveal(paths)
-        XCTAssertTrue(paths.label.contains("other VPNs allowed"), paths.label)
-        XCTAssertTrue(paths.label.contains("10.147.0.0/16"), paths.label)
+        XCTAssertTrue(paths.label.contains("Keep connections off other VPNs: off"), paths.label)
+        XCTAssertTrue(paths.label.contains("Excluded networks: 10.147.0.0/16"), paths.label)
     }
 
     func testDisconnectFromTunnelStatusReturnsToSetup() {
