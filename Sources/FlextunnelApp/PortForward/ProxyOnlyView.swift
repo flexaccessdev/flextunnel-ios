@@ -97,6 +97,7 @@ struct ProxyOnlyView: View {
                     valueColor: proxy.sessionAlive ? .green : .red)
             if proxy.routeTable != nil {
                 InfoRow("Relay URLs", proxy.relaysDescription)
+                InfoRow("Direct paths", proxy.directPathsDescription)
                 InfoRow("iroh peer discovery", "enabled (n0 discovery)")
             }
 

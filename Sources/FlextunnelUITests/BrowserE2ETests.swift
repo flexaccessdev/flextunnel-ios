@@ -597,6 +597,69 @@ final class BrowserE2ETests: XCTestCase {
         XCTAssertTrue(relays.label.contains("(no QUIC address discovery)"), relays.label)
     }
 
+    /// The setup screen's direct-path settings: an excluded network the core
+    /// can't read holds Start back and says why; corrected, with other VPNs
+    /// allowed, the session starts, loads through its destination and says
+    /// what it keeps off.
+    func testDirectPathSettingsReachTheSession() {
+        launch(with: .names)
+        XCTAssertTrue(app.navigationBars["flextunnel"].waitForExistence(timeout: 10))
+        let vpn = app.switches["setup.excludeVPNPaths"]
+        scrollTo(vpn)
+        XCTAssertEqual(vpn.value as? String, "1", "on unless turned off")
+        vpn.switches.firstMatch.tap()
+        XCTAssertEqual(vpn.value as? String, "0")
+
+        let networks = app.textFields["setup.excludeDirectPaths"]
+        scrollTo(networks)
+        networks.tap()
+        networks.typeText("zt0\n")
+        let start = app.buttons["setup.start"]
+        scrollTo(start)
+        XCTAssertFalse(start.isEnabled, "an excluded network the core refuses holds Start back")
+        // Below Start, in a lazy Form: not there until scrolled into view.
+        let blocker = app.staticTexts["setup.blocker"]
+        scrollTo(blocker)
+        XCTAssertTrue(blocker.label.contains("zt0 under Excluded networks"), blocker.label)
+        snapshot("setup-excluded-network-refused")
+
+        // Fetch from Server is held back by it too, saying which field.
+        let add = app.buttons["setup.addDestination"]
+        for _ in 0..<8 where !(add.exists && add.isHittable) {
+            app.swipeDown()
+        }
+        add.tap()
+        let node = app.textFields["destination.serverNodeID"]
+        XCTAssertTrue(node.waitForExistence(timeout: 5))
+        node.tap()
+        node.typeText(nodes[.cidr]!)
+        let fingerprint = app.textFields["destination.serverFingerprint"]
+        fingerprint.tap()
+        fingerprint.typeText(fingerprints[.cidr]!)
+        XCTAssertFalse(app.buttons["destination.fetchRoutes"].isEnabled)
+        let note = app.staticTexts["destination.fetchRoutesNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(note.label.contains("zt0 under Excluded networks"), note.label)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["flextunnel"].waitForExistence(timeout: 5))
+
+        for _ in 0..<8 where !(networks.exists && networks.isHittable) {
+            app.swipeDown()
+        }
+        networks.tap()
+        networks.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "10.147.0.0/16\n")
+        XCTAssertEqual(networks.value as? String, "10.147.0.0/16")
+
+        startSession()
+        open(site + "/")
+        waitForPageText("flextunnel e2e home")
+        app.buttons["browser.tunnelStatus"].tap()
+        let paths = app.staticTexts["tunnelStatus.directPaths"]
+        reveal(paths)
+        XCTAssertTrue(paths.label.contains("Keep connections off other VPNs: off"), paths.label)
+        XCTAssertTrue(paths.label.contains("Excluded networks: 10.147.0.0/16"), paths.label)
+    }
+
     func testDisconnectFromTunnelStatusReturnsToSetup() {
         connect()
         disconnect()

@@ -132,6 +132,20 @@ final class ProxyController: ObservableObject {
         return relayQuicAddrDiscovery ? urls : urls + "\n(no QUIC address discovery)"
     }
 
+    /// The running session's `Settings.excludeVPNPaths` and
+    /// `Settings.excludeDirectPaths`, for the status screens.
+    @Published private(set) var excludeVPNPaths = true
+    @Published private(set) var excludeDirectPaths: [String] = []
+
+    /// The running session's direct-path settings, for the status screens:
+    /// the settings as set, by their setup labels, not a claim about which
+    /// paths are in use — a VPN carrying the default route stays in use.
+    var directPathsDescription: String {
+        let vpn = "Keep connections off other VPNs: " + (excludeVPNPaths ? "on" : "off")
+        guard !excludeDirectPaths.isEmpty else { return vpn }
+        return vpn + "\nExcluded networks: " + excludeDirectPaths.joined(separator: ", ")
+    }
+
     /// Called (on the main actor) from the poll loop when the Live-Activity-
     /// relevant state changes while a forwarding session is backgrounded with
     /// keep-alive — the hook `ContentView` uses to refresh the banner without
@@ -231,6 +245,11 @@ final class ProxyController: ObservableObject {
         /// Whether the custom relays serve QUIC address discovery; ignored
         /// with the default relays (see `ClientStore.relayQuicAddrDiscovery`).
         var relayQuicAddrDiscovery: Bool
+        /// Whether every connection is kept off direct paths through the
+        /// device's other VPNs (see `ClientStore.excludeVPNPaths`).
+        var excludeVPNPaths: Bool
+        /// Networks or addresses whose direct paths are kept off as well.
+        var excludeDirectPaths: [String]
 
         var routeTable: RouteTable {
             RouteTable(entries: destinations.map {
@@ -415,6 +434,8 @@ final class ProxyController: ObservableObject {
             routeTable = nil
             relayURLs = []
             relayQuicAddrDiscovery = true
+            excludeVPNPaths = true
+            excludeDirectPaths = []
             phase = .starting
             status = "starting…"
         }
@@ -443,6 +464,8 @@ final class ProxyController: ObservableObject {
             "relay_auth_token": relayAuthToken.isEmpty ? NSNull() : relayAuthToken,
             "relay_quic_addr_discovery": ClientStore.quicAddrDiscoverySetting(
                 relayURLs: s.relayURLs, enabled: s.relayQuicAddrDiscovery),
+            "exclude_vpn_paths": s.excludeVPNPaths,
+            "exclude_direct_paths": s.excludeDirectPaths,
             "destinations": s.destinations.map { destination in
                 [
                     "name": destination.name,
@@ -493,6 +516,8 @@ final class ProxyController: ObservableObject {
         routeTable = s.routeTable
         relayURLs = s.relayURLs
         relayQuicAddrDiscovery = s.relayQuicAddrDiscovery
+        excludeVPNPaths = s.excludeVPNPaths
+        excludeDirectPaths = s.excludeDirectPaths
         socksPort = port
         // Pin the OS-assigned SOCKS port so relaunches of this session (manual
         // restart, suspend recovery) bind the same port and the browser's
@@ -512,6 +537,8 @@ final class ProxyController: ObservableObject {
         routeTable = nil
         relayURLs = []
         relayQuicAddrDiscovery = true
+        excludeVPNPaths = true
+        excludeDirectPaths = []
         phase = .idle
         status = "idle"
     }

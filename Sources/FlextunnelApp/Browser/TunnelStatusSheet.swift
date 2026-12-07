@@ -301,6 +301,11 @@ struct TunnelStatusSheet: View {
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier("tunnelStatus.relays")
                 }
+                LabeledContent("Direct paths") {
+                    Text(proxy.directPathsDescription)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("tunnelStatus.directPaths")
+                }
                 LabeledContent("Peer discovery", value: "n0 discovery")
             }
             // Where the browser sends routed hosts. Hosts on no route never

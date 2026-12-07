@@ -84,8 +84,10 @@ enum E2ELaunchConfig {
 
         client.authKeyID = key.id
         client.relayURLs = values.relayURLs
-        // Back to its default, so a test that turns it off leaves no trace.
+        // Back to their defaults, so a test that changes one leaves no trace.
         client.relayQuicAddrDiscovery = true
+        client.excludeVPNPaths = true
+        client.excludeDirectPaths = ""
         client.destinations.map(\.id).forEach(client.delete)
         for destination in values.destinations {
             let saved = client.save(ClientStore.Destination(
