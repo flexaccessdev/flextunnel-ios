@@ -32,7 +32,7 @@ struct KeysView: View {
         List {
             if store.keys.isEmpty {
                 Text("No keys yet. Generate one (or paste an existing secret key), "
-                    + "then put its public key on the server's authorized-keys file.")
+                    + "then put its authorized key on the server's authorized-keys file.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -42,7 +42,7 @@ struct KeysView: View {
                     }
                 } footer: {
                     Text("The checked key authenticates the connection. "
-                        + "Its public key goes on the server's authorized-keys file.")
+                        + "Its authorized key goes on the server's authorized-keys file.")
                 }
             }
 
@@ -137,7 +137,7 @@ struct KeysView: View {
                 }
             } message: { _ in
                 Text("The secret key is removed from this device. The server keeps "
-                    + "trusting its public key until that's taken off the "
+                    + "trusting its authorized key until that's taken off the "
                     + "authorized-keys file.")
             }
     }
@@ -166,7 +166,7 @@ struct KeysView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(key.name)
                             .foregroundStyle(.primary)
-                        Text(key.publicKey)
+                        Text(key.authorizedKey)
                             .font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -181,9 +181,9 @@ struct KeysView: View {
 
             Menu {
                 Button {
-                    UIPasteboard.general.string = key.publicKey
+                    UIPasteboard.general.string = key.authorizedKey
                 } label: {
-                    Label("Copy Public Key", systemImage: "doc.on.doc")
+                    Label("Copy Authorized Key", systemImage: "doc.on.doc")
                 }
                 Button {
                     exportTarget = key

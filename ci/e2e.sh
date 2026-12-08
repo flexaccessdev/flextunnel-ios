@@ -146,7 +146,7 @@ fingerprint_of() { "$keys" show-auth-key --fingerprint --json --private-key-file
 fingerprint=$(fingerprint_of server)
 plain_fingerprint=$(fingerprint_of plain-server)
 cidr_fingerprint=$(fingerprint_of cidr-server)
-client=$("$keys" generate-auth-key --json e2e)
+client=$("$keys" generate-auth-key --json)
 secret=$(json_field private_key <<<"$client")
 json_field authorized_key <<<"$client" >"$RUN/authorized_keys"
 
