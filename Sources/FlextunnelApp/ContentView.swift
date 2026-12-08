@@ -118,7 +118,7 @@ struct ContentView: View {
                         TextField("", text: $client.relayURLs)
                             .autocorrectionDisabled().textInputAutocapitalization(.never)
                     }
-                    LabeledField("Relay auth token", hint: "optional, custom relays only") {
+                    LabeledField("Relay auth token", hint: "optional, custom https:// relays only") {
                         SecureField("", text: $relayAuthToken)
                             .autocorrectionDisabled().textInputAutocapitalization(.never)
                     }
