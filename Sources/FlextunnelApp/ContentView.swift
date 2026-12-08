@@ -65,8 +65,8 @@ struct ContentView: View {
     // The named client auth keys (Keychain-backed; see AuthKeyStore); the
     // client references one by id. Keys persist the moment they're generated
     // or imported — unlike the relay token there is no "known-good" moment to
-    // wait for: the authorized key must be on a server's authorized-keys file
-    // before the first connection to it can succeed.
+    // wait for: the public key ID must be in a server's authorized-clients
+    // file before the first connection to it can succeed.
     @StateObject private var authKeys = AuthKeyStore()
     @State private var relayAuthToken = ""
     @State private var browserModel: BrowserModel?
@@ -165,8 +165,8 @@ struct ContentView: View {
                     Text("This device")
                 } footer: {
                     Text("One key, one relay list and one set of VPN rules for every "
-                        + "destination. Put the authorized key on each server's "
-                        + "authorized-keys file.")
+                        + "destination. Add the key's public key ID to each server's "
+                        + "authorized-clients file.")
                 }
 
                 // Both modes share the config above; pick one, and the single
@@ -399,13 +399,13 @@ struct ContentView: View {
     }
 
     /// The auth-key setup row: a picker over the named key list plus the
-    /// picked key's authorized-keys entry — shown unmasked on purpose, it's what goes
-    /// on the server's authorized-keys file. Everything else (generate,
+    /// picked key's public key ID — shown unmasked on purpose, it's what goes
+    /// in the server's authorized-clients file. Everything else (generate,
     /// import, export, rename, delete) lives on the Keys screen.
     private var authKeyRow: some View {
         LabeledField(
             "Auth key",
-            hint: selectedKey != nil ? "authorized key — give it to each server's operator" : nil
+            hint: selectedKey != nil ? "public key ID — give it to each server's operator" : nil
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -437,22 +437,22 @@ struct ContentView: View {
                 }
                 if let key = selectedKey {
                     HStack(spacing: 8) {
-                        Text(key.authorizedKey)
+                        Text(key.publicKeyId)
                             .font(.footnote.monospaced())
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 4)
                         Button {
-                            UIPasteboard.general.string = key.authorizedKey
+                            UIPasteboard.general.string = key.publicKeyId
                         } label: {
                             Image(systemName: "doc.on.doc")
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Copy authorized key")
+                        .accessibilityLabel("Copy public key ID")
                     }
                 } else if authKeys.keys.isEmpty {
-                    Text("Add one under Manage, then put its authorized key on each "
-                        + "server's authorized-keys file.")
+                    Text("Add one under Manage, then add its public key ID to each "
+                        + "server's authorized-clients file.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

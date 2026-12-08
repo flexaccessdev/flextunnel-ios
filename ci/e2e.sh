@@ -148,7 +148,7 @@ plain_fingerprint=$(fingerprint_of plain-server)
 cidr_fingerprint=$(fingerprint_of cidr-server)
 client=$("$keys" generate-auth-key --json)
 secret=$(json_field private_key <<<"$client")
-json_field authorized_key <<<"$client" >"$RUN/authorized_keys"
+json_field public_key_id <<<"$client" >"$RUN/authorized_clients"
 
 # Four free ports: one for the site, one left closed for the tests' direct
 # connection that has to fail, one for the control endpoint, one for the app to
@@ -162,7 +162,7 @@ print(*(s.getsockname()[1] for s in socks))')
 cat >"$RUN/server.toml" <<EOF
 secret_file = "$PWD/$RUN/server.key"
 auth_key_file = "$PWD/$RUN/server-auth.key"
-authorized_keys_file = "$PWD/$RUN/authorized_keys"
+authorized_clients_file = "$PWD/$RUN/authorized_clients"
 routed_domains = ["e2e.flextunnel.test", "*.e2e.flextunnel.test", "localhost"]
 
 [host_aliases]
@@ -172,13 +172,13 @@ EOF
 cat >"$RUN/plain-server.toml" <<EOF
 secret_file = "$PWD/$RUN/plain-server.key"
 auth_key_file = "$PWD/$RUN/plain-server-auth.key"
-authorized_keys_file = "$PWD/$RUN/authorized_keys"
+authorized_clients_file = "$PWD/$RUN/authorized_clients"
 EOF
 
 cat >"$RUN/cidr-server.toml" <<EOF
 secret_file = "$PWD/$RUN/cidr-server.key"
 auth_key_file = "$PWD/$RUN/cidr-server-auth.key"
-authorized_keys_file = "$PWD/$RUN/authorized_keys"
+authorized_clients_file = "$PWD/$RUN/authorized_clients"
 routed_cidrs = ["203.0.113.0/24"]
 EOF
 
