@@ -68,12 +68,12 @@ enum E2ELaunchConfig {
         library.clearHistory()
         library.bookmarks.forEach(library.removeBookmark)
 
-        let publicKey = AuthKey.publicKey(forSecret: values.authSecret)
-        for stale in authKeys.keys where stale.name == name && stale.publicKey != publicKey {
+        let authorizedKey = AuthKey.authorizedKey(forSecret: values.authSecret)
+        for stale in authKeys.keys where stale.name == name && stale.authorizedKey != authorizedKey {
             _ = authKeys.delete(id: stale.id)
         }
         let key: AuthKeyStore.Key
-        if let existing = authKeys.keys.first(where: { $0.publicKey == publicKey }) {
+        if let existing = authKeys.keys.first(where: { $0.authorizedKey == authorizedKey }) {
             key = existing
         } else {
             switch authKeys.add(name: name, secret: values.authSecret) {

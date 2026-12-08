@@ -65,7 +65,7 @@ struct ContentView: View {
     // The named client auth keys (Keychain-backed; see AuthKeyStore); the
     // client references one by id. Keys persist the moment they're generated
     // or imported — unlike the relay token there is no "known-good" moment to
-    // wait for: the public key must be on a server's authorized-keys file
+    // wait for: the authorized key must be on a server's authorized-keys file
     // before the first connection to it can succeed.
     @StateObject private var authKeys = AuthKeyStore()
     @State private var relayAuthToken = ""
@@ -165,7 +165,7 @@ struct ContentView: View {
                     Text("This device")
                 } footer: {
                     Text("One key, one relay list and one set of VPN rules for every "
-                        + "destination. Put the public key on each server's "
+                        + "destination. Put the authorized key on each server's "
                         + "authorized-keys file.")
                 }
 
@@ -399,13 +399,13 @@ struct ContentView: View {
     }
 
     /// The auth-key setup row: a picker over the named key list plus the
-    /// picked key's public half — shown unmasked on purpose, it's what goes
+    /// picked key's authorized-keys entry — shown unmasked on purpose, it's what goes
     /// on the server's authorized-keys file. Everything else (generate,
     /// import, export, rename, delete) lives on the Keys screen.
     private var authKeyRow: some View {
         LabeledField(
             "Auth key",
-            hint: selectedKey != nil ? "public key — give it to each server's operator" : nil
+            hint: selectedKey != nil ? "authorized key — give it to each server's operator" : nil
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -437,21 +437,21 @@ struct ContentView: View {
                 }
                 if let key = selectedKey {
                     HStack(spacing: 8) {
-                        Text(key.publicKey)
+                        Text(key.authorizedKey)
                             .font(.footnote.monospaced())
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 4)
                         Button {
-                            UIPasteboard.general.string = key.publicKey
+                            UIPasteboard.general.string = key.authorizedKey
                         } label: {
                             Image(systemName: "doc.on.doc")
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Copy public key")
+                        .accessibilityLabel("Copy authorized key")
                     }
                 } else if authKeys.keys.isEmpty {
-                    Text("Add one under Manage, then put its public key on each "
+                    Text("Add one under Manage, then put its authorized key on each "
                         + "server's authorized-keys file.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

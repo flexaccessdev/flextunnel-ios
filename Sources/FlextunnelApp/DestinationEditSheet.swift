@@ -314,7 +314,7 @@ struct DestinationEditSheet: View {
             return "The server did not prove the key this fingerprint names. Check it "
                 + "against the fingerprint the server shows."
         }
-        return "The server refused this device's key. Put its public key on the "
+        return "The server refused this device's key. Put its authorized key on the "
             + "server's authorized-keys file first."
     }
 
