@@ -14,8 +14,21 @@ enum AuthKey {
         let publicKeyId: String
     }
 
+    /// What the core makes of a secret key.
+    enum Check: Equatable {
+        /// It is a key, with this public key ID.
+        case valid(publicKeyId: String)
+        /// It is not a key.
+        case refused(Refusal)
+        /// The check itself failed (the key library on a well-formed key, or
+        /// a buffer the ID did not fit), which says nothing about the key: a
+        /// stored one must be kept. It carries the reason alone, with no full
+        /// stop: whoever shows it says what could not be done.
+        case failed(String)
+    }
+
     /// Why the core refused a secret key.
-    enum Refusal: Error, Equatable {
+    enum Refusal: Equatable {
         /// It has a secret key's shape and its checksum does not match.
         case mistyped
         /// It is not a secret key: another prefix, characters or length.
@@ -50,18 +63,23 @@ enum AuthKey {
         return Keypair(secretKey: secretKey, publicKeyId: publicKeyId)
     }
 
-    /// The public key ID of `secret`, or why the core refuses it — which
-    /// makes this the validator for pasted keys. The core's own message is
-    /// only read for which refusal it is (it names the checksum the way the
-    /// core's tests hold it to), never shown.
-    static func check(secret: String) -> Result<String, Refusal> {
-        guard !secret.isEmpty else { return .failure(.malformed) }
+    /// What the core makes of `secret`, which it trims first: its public key
+    /// ID, or which refusal it gets — that makes this the validator for
+    /// pasted keys. The core's return value says which; nothing is read out
+    /// of its message. A check that itself failed is `.failed`, never a
+    /// refusal, so a stored key is not taken for something that is no key.
+    static func check(secret: String) -> Check {
         var buf = [CChar](repeating: 0, count: bufferSize)
-        let ok = secret.withCString { flextunnel_client_public_key_id($0, &buf, buf.count) }
+        let status = secret.withCString { flextunnel_client_public_key_id($0, &buf, buf.count) }
         let written = String(cString: buf)
-        guard ok == 1 else {
-            return .failure(written.contains("checksum does not match") ? .mistyped : .malformed)
+        switch status {
+        case 1: return .valid(publicKeyId: written)
+        case FLEXTUNNEL_SECRET_KEY_MISTYPED: return .refused(.mistyped)
+        case FLEXTUNNEL_SECRET_KEY_MALFORMED: return .refused(.malformed)
+        default:
+            let reason = written.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return .failed(reason.isEmpty ? "unknown error" : reason)
         }
-        return .success(written)
     }
 }

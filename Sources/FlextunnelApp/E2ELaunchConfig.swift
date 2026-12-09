@@ -68,7 +68,11 @@ enum E2ELaunchConfig {
         library.clearHistory()
         library.bookmarks.forEach(library.removeBookmark)
 
-        let publicKeyId = try? AuthKey.check(secret: values.authSecret).get()
+        // Before anything is deleted: a secret that did not check says nothing
+        // about the key an earlier run left.
+        guard case .valid(let publicKeyId) = AuthKey.check(secret: values.authSecret) else {
+            fatalError("E2E auth key rejected")
+        }
         for stale in authKeys.keys where stale.name == name && stale.publicKeyId != publicKeyId {
             _ = authKeys.delete(id: stale.id)
         }

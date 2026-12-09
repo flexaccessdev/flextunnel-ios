@@ -52,9 +52,21 @@ enum SecretStore {
         return status
     }
 
-    /// Read back the secret stored under `service`/`account`, or nil if none
-    /// is set.
-    static func load(service: String, account: String = defaultAccount) -> String? {
+    /// Why a secret could not be read. Neither says nothing is stored.
+    enum ReadError: Error, Equatable {
+        /// The Keychain did not hand the item over, with its status: the
+        /// device still locked since it booted, say. Says nothing of what is
+        /// stored.
+        case keychain(OSStatus)
+        /// An item is stored, and it is not text.
+        case notText
+    }
+
+    /// Read back the secret stored under `service`/`account`: nil when none
+    /// is set, which only the Keychain's "item not found" says.
+    static func read(
+        service: String, account: String = defaultAccount
+    ) -> Result<String?, ReadError> {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -64,13 +76,23 @@ enum SecretStore {
         ]
 
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let secret = String(data: data, encoding: .utf8)
-        else {
-            return nil
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        switch status {
+        case errSecSuccess:
+            guard let data = item as? Data, let secret = String(data: data, encoding: .utf8)
+            else { return .failure(.notText) }
+            return .success(secret)
+        case errSecItemNotFound:
+            return .success(nil)
+        default:
+            return .failure(.keychain(status))
         }
-        return secret
+    }
+
+    /// The secret stored under `service`/`account`, or nil when none is set
+    /// or it could not be read: for a secret that is simply entered again.
+    static func load(service: String, account: String = defaultAccount) -> String? {
+        try? read(service: service, account: account).get()
     }
 
     /// Remove the secret stored under `service`/`account`.
