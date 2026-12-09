@@ -129,7 +129,7 @@ struct KeysView: View {
                 Button("Cancel", role: .cancel) { secretField = "" }
             } message: {
                 Text("Paste a secret key generated elsewhere — exported from the "
-                    + "desktop app, or by \"flexaccess-keys generate-auth-key\" — "
+                    + "desktop app, or by \"flexaccess-keys generate-client-key\" — "
                     + "to reuse its identity.")
             }
     }
