@@ -2,14 +2,35 @@ import Foundation
 
 /// Client auth keypair primitives, via the Rust FFI. A secret key
 /// ("mldsa87-sec:…", an ML-DSA-87 key) authenticates the tunnel handshake; its
-/// public key ID ("mldsa87-sha384:…", the public key's SHA-384) is not a
+/// public key ID ("mldsa87-id:…", the public key's SHA-384) is not a
 /// secret — it's what the user adds to the server's authorized-clients file,
 /// and it's re-derived from the secret whenever needed rather than stored.
-/// The app's named key list lives in `AuthKeyStore`.
+/// Each ends in a checksum, so a mistyped one is refused where it is read
+/// instead of standing for another key. The app's named key list lives in
+/// `AuthKeyStore`.
 enum AuthKey {
     struct Keypair {
         let secretKey: String
         let publicKeyId: String
+    }
+
+    /// Why the core refused a secret key.
+    enum Refusal: Error, Equatable {
+        /// It has a secret key's shape and its checksum does not match.
+        case mistyped
+        /// It is not a secret key: another prefix, characters or length.
+        case malformed
+
+        var message: String {
+            switch self {
+            case .mistyped:
+                return "The secret key's checksum does not match: "
+                    + "check it for a mistyped character."
+            case .malformed:
+                return "Not a valid secret key (expected mldsa87-sec: "
+                    + "and 48 more characters)."
+            }
+        }
     }
 
     /// Room for what the FFI writes about a key: the generated document (the
@@ -29,13 +50,18 @@ enum AuthKey {
         return Keypair(secretKey: secretKey, publicKeyId: publicKeyId)
     }
 
-    /// The public key ID of `secret`, or nil when it isn't a valid secret
-    /// key — which also makes this the validator for pasted keys.
-    static func publicKeyId(forSecret secret: String) -> String? {
-        guard !secret.isEmpty else { return nil }
+    /// The public key ID of `secret`, or why the core refuses it — which
+    /// makes this the validator for pasted keys. The core's own message is
+    /// only read for which refusal it is (it names the checksum the way the
+    /// core's tests hold it to), never shown.
+    static func check(secret: String) -> Result<String, Refusal> {
+        guard !secret.isEmpty else { return .failure(.malformed) }
         var buf = [CChar](repeating: 0, count: bufferSize)
         let ok = secret.withCString { flextunnel_client_public_key_id($0, &buf, buf.count) }
-        guard ok == 1 else { return nil }
-        return String(cString: buf)
+        let written = String(cString: buf)
+        guard ok == 1 else {
+            return .failure(written.contains("checksum does not match") ? .mistyped : .malformed)
+        }
+        return .success(written)
     }
 }

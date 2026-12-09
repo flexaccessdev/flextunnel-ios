@@ -68,7 +68,7 @@ enum E2ELaunchConfig {
         library.clearHistory()
         library.bookmarks.forEach(library.removeBookmark)
 
-        let publicKeyId = AuthKey.publicKeyId(forSecret: values.authSecret)
+        let publicKeyId = try? AuthKey.check(secret: values.authSecret).get()
         for stale in authKeys.keys where stale.name == name && stale.publicKeyId != publicKeyId {
             _ = authKeys.delete(id: stale.id)
         }
