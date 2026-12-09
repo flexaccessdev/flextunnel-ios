@@ -14,6 +14,7 @@ struct KeysView: View {
 
     @State private var showGenerateAlert = false
     @State private var showImportAlert = false
+    @State private var showResetDialog = false
     @State private var renameTarget: AuthKeyStore.Key?
     @State private var exportTarget: AuthKeyStore.Key?
     @State private var deleteTarget: AuthKeyStore.Key?
@@ -22,7 +23,7 @@ struct KeysView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        errorAlert(keyDialogs(addAlerts(keyList)))
+        errorAlert(resetDialog(keyDialogs(addAlerts(keyList))))
     }
 
     /// The list itself. The alerts and dialogs are attached in the functions
@@ -30,11 +31,27 @@ struct KeysView: View {
     /// than the compiler type-checks as a single expression.
     private var keyList: some View {
         List {
+            // Not "no keys yet": what is stored was not read, or not all of it.
+            if let unread = store.unread {
+                Section {
+                    Text(unread.message)
+                        .font(.footnote)
+                        .accessibilityIdentifier("keys.unread")
+                    if unread == .undecodable {
+                        Button("Reset Key List…", role: .destructive) {
+                            showResetDialog = true
+                        }
+                        .accessibilityIdentifier("keys.reset")
+                    }
+                }
+            }
             if store.keys.isEmpty {
-                Text("No keys yet. Generate one (or paste an existing secret key), "
-                    + "then add its public key ID to the server's authorized-clients file.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if store.readInFull {
+                    Text("No keys yet. Generate one (or paste an existing secret key), "
+                        + "then add its public key ID to the server's authorized-clients file.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 Section {
                     ForEach(store.keys) { key in
@@ -68,7 +85,31 @@ struct KeysView: View {
                 Image(systemName: "plus")
                     .accessibilityLabel("Add key")
             }
+            .disabled(!store.readInFull)
         }
+    }
+
+    /// Discarding a stored list that cannot be decoded: the one way to keep
+    /// keys again, since the Keychain entry outlives the app being deleted.
+    private func resetDialog(_ content: some View) -> some View {
+        content
+            .confirmationDialog(
+                "Reset the key list?",
+                isPresented: $showResetDialog,
+                titleVisibility: .visible
+            ) {
+                Button("Reset Key List", role: .destructive) {
+                    if let error = store.reset() {
+                        errorMessage = error.message
+                    } else {
+                        selectedKeyID = ""
+                    }
+                }
+            } message: {
+                Text("What is stored can't be read as a key list, and is removed from "
+                    + "this device. Add your keys again afterwards: enter the ones "
+                    + "exported elsewhere, or generate new ones.")
+            }
     }
 
     /// The two ways to add a key.

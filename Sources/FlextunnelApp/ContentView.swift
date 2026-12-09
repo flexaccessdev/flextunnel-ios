@@ -411,13 +411,16 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if authKeys.keys.isEmpty {
-                        Text("No keys yet")
+                        Text(authKeys.readInFull ? "No keys yet" : "Keys not read")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Auth key", selection: $client.authKeyID) {
                             if selectedKey == nil {
-                                Text("Pick a key…").tag("")
+                                // Tagged with the reference as it is: empty,
+                                // or a key not among those read (kept while
+                                // the list was not read in full).
+                                Text("Pick a key…").tag(client.authKeyID)
                             }
                             ForEach(authKeys.keys) { key in
                                 Text(key.name).tag(key.id)
@@ -451,6 +454,11 @@ struct ContentView: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Copy public key ID")
                     }
+                } else if let unread = authKeys.unread {
+                    Text(unread.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("setup.authKeysUnread")
                 } else if authKeys.keys.isEmpty {
                     Text("Add one under Manage, then add its public key ID to each "
                         + "server's authorized-clients file.")
