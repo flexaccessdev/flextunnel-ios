@@ -26,8 +26,8 @@ func localBinaryTarget() -> Target? {
 
 let binaryTarget = localBinaryTarget() ?? .binaryTarget(
     name: "libflextunnel",
-    url: "https://github.com/flexaccessdev/flextunnel/releases/download/v0.0.126/libflextunnel-ios.xcframework.zip",
-    checksum: "4311c13cd01d56a1a12efe1516834daf8d453d90b569b45f1803106b03114f13"
+    url: "https://github.com/flexaccessdev/flextunnel/releases/download/v0.0.129/libflextunnel-ios.xcframework.zip",
+    checksum: "d52c167d16b4d1d0b5e6288bf483ffa21b45a95ea9506c41cf342f574f0b5c51"
 )
 
 let package = Package(

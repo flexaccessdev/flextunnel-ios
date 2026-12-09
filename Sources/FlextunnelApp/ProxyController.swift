@@ -230,7 +230,7 @@ final class ProxyController: ObservableObject {
 
         var destinations: [Destination]
         /// The client auth secret key ("mldsa87-sec:…"); its public key ID
-        /// ("mldsa87-sha384:…") must be in every server's authorized-clients file.
+        /// ("mldsa87-id:…") must be in every server's authorized-clients file.
         var authKey: String
         /// Loopback SOCKS5 port for browser mode. `nil` means a forwarding-only
         /// session with no SOCKS5 listener; `0` requests an OS-assigned

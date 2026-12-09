@@ -40,10 +40,10 @@ final class AuthKeyStore: ObservableObject {
               let data = json.data(using: .utf8),
               let stored = try? JSONDecoder().decode([StoredKey].self, from: data)
         else { return }
-        // A record whose secret no longer derives a public key ID is corrupt
-        // — drop it rather than carry a key that can never connect.
+        // A record whose secret does not derive a public key ID is not a key
+        // — drop it rather than carry one that can never connect.
         keys = stored.compactMap { record in
-            AuthKey.publicKeyId(forSecret: record.secret).map {
+            (try? AuthKey.check(secret: record.secret).get()).map {
                 Key(id: record.id, name: record.name, secret: record.secret, publicKeyId: $0)
             }
         }
@@ -68,8 +68,10 @@ final class AuthKeyStore: ObservableObject {
         case .failure(let error): return .failure(error)
         }
         let secret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let publicKeyId = AuthKey.publicKeyId(forSecret: secret) else {
-            return .failure(.init(message: "Not a valid secret key (expected mldsa87-sec:…)."))
+        let publicKeyId: String
+        switch AuthKey.check(secret: secret) {
+        case .success(let derived): publicKeyId = derived
+        case .failure(let refusal): return .failure(.init(message: refusal.message))
         }
         if let other = keys.first(where: { $0.publicKeyId == publicKeyId }) {
             return .failure(.init(message: "Key \"\(other.name)\" already holds this secret."))
