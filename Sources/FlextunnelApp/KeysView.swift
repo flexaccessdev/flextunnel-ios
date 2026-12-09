@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 /// The key management screen — the iOS mirror of the desktop Keys pane: a
 /// named list to pick the connection's identity from, with generate, import,
-/// export, rename, and delete. Public halves show unmasked (they go on
-/// servers' authorized-keys files); secrets never display — export copies
+/// export, rename, and delete. Public key IDs show unmasked (they go in
+/// servers' authorized-clients files); secrets never display — export copies
 /// straight to the pasteboard, behind a confirmation.
 struct KeysView: View {
     @ObservedObject var store: AuthKeyStore
@@ -32,7 +32,7 @@ struct KeysView: View {
         List {
             if store.keys.isEmpty {
                 Text("No keys yet. Generate one (or paste an existing secret key), "
-                    + "then put its authorized key on the server's authorized-keys file.")
+                    + "then add its public key ID to the server's authorized-clients file.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -42,7 +42,7 @@ struct KeysView: View {
                     }
                 } footer: {
                     Text("The checked key authenticates the connection. "
-                        + "Its authorized key goes on the server's authorized-keys file.")
+                        + "Its public key ID goes in the server's authorized-clients file.")
                 }
             }
 
@@ -137,8 +137,8 @@ struct KeysView: View {
                 }
             } message: { _ in
                 Text("The secret key is removed from this device. The server keeps "
-                    + "trusting its authorized key until that's taken off the "
-                    + "authorized-keys file.")
+                    + "trusting this key until its public key ID is removed from the "
+                    + "authorized-clients file.")
             }
     }
 
@@ -166,7 +166,7 @@ struct KeysView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(key.name)
                             .foregroundStyle(.primary)
-                        Text(key.authorizedKey)
+                        Text(key.publicKeyId)
                             .font(.footnote.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -181,9 +181,9 @@ struct KeysView: View {
 
             Menu {
                 Button {
-                    UIPasteboard.general.string = key.authorizedKey
+                    UIPasteboard.general.string = key.publicKeyId
                 } label: {
-                    Label("Copy Authorized Key", systemImage: "doc.on.doc")
+                    Label("Copy Public Key ID", systemImage: "doc.on.doc")
                 }
                 Button {
                     exportTarget = key

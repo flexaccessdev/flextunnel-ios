@@ -314,8 +314,8 @@ struct DestinationEditSheet: View {
             return "The server did not prove the key this fingerprint names. Check it "
                 + "against the fingerprint the server shows."
         }
-        return "The server refused this device's key. Put its authorized key on the "
-            + "server's authorized-keys file first."
+        return "The server refused this device's key. Add its public key ID to the "
+            + "server's authorized-clients file first."
     }
 
     /// Ask the draft's server what it routes and put its lists in the two rule
