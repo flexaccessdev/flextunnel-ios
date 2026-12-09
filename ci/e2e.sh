@@ -140,13 +140,13 @@ cidr_node_id=$("$flextunnel" show-iroh-id -s "$RUN/cidr-server.key" --json | jso
 # Each server proves an authentication key of its own, which the client pins
 # by its fingerprint.
 for server in server plain-server cidr-server; do
-    "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null
+    "$keys" generate-server-key -o "$RUN/$server-auth.key" >/dev/null
 done
-fingerprint_of() { "$keys" show-auth-key --fingerprint --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
+fingerprint_of() { "$keys" show-server-key --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
 fingerprint=$(fingerprint_of server)
 plain_fingerprint=$(fingerprint_of plain-server)
 cidr_fingerprint=$(fingerprint_of cidr-server)
-client=$("$keys" generate-auth-key --json)
+client=$("$keys" generate-client-key --json)
 secret=$(json_field private_key <<<"$client")
 json_field public_key_id <<<"$client" >"$RUN/authorized_clients"
 
