@@ -357,9 +357,10 @@ struct ContentView: View {
 
     /// Drop a reference to a key that is gone — deleted on the Keys screen, or
     /// dropped as corrupt on load — so the Picker has a tag it can match ("")
-    /// and shows "Pick a key…" rather than a blank selection.
+    /// and shows "Pick a key…" rather than a blank selection. Not while the
+    /// key list was not read in full: the key may be stored all the same.
     private func clearDanglingAuthKey() {
-        if !client.authKeyID.isEmpty, selectedKey == nil {
+        if !client.authKeyID.isEmpty, selectedKey == nil, authKeys.readInFull {
             client.authKeyID = ""
         }
     }

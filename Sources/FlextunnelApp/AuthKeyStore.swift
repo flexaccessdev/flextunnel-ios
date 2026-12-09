@@ -7,8 +7,11 @@ import Security
 /// `SecretStore.authKeyService`: the names ride along with the secrets (they
 /// aren't sensitive, but one storage home keeps the list atomic), and the
 /// public key IDs are never stored — each is re-derived from its secret via
-/// the FFI on load. Which key the connection uses is a plain reference kept
-/// in `@AppStorage` upstream, like every other non-secret setting.
+/// the FFI on load. A stored secret the core refuses is not a key and is
+/// dropped; a check that failed is no refusal: its record is left out of the
+/// list shown, and the list is left as stored, with every write refused.
+/// Which key the connection uses is a plain reference kept in `@AppStorage`
+/// upstream, like every other non-secret setting.
 @MainActor
 final class AuthKeyStore: ObservableObject {
     /// One named keypair. `publicKeyId`, its public key ID, is derived, not
@@ -21,13 +24,14 @@ final class AuthKeyStore: ObservableObject {
     }
 
     /// A user-facing failure: the name rules, an invalid or duplicate secret,
+    /// a secret whose check failed, a stored list that was not read in full,
     /// or a Keychain write that didn't land.
     struct ValidationError: Error {
         let message: String
     }
 
     /// The persisted shape: everything but the derived public key ID.
-    private struct StoredKey: Codable {
+    struct StoredKey: Codable {
         var id: String
         var name: String
         var secret: String
@@ -35,22 +39,56 @@ final class AuthKeyStore: ObservableObject {
 
     @Published private(set) var keys: [Key] = []
 
+    /// Why the stored list was not read in full, when a stored key's check
+    /// failed on load. While set, every write is refused: it would replace
+    /// the stored list with this partial view of it. The list is read once,
+    /// when the app starts.
+    private var unread: ValidationError?
+
+    /// Whether `keys` is the whole stored list. While it isn't, a key missing
+    /// from it may still be stored: a reference to one is not dangling.
+    var readInFull: Bool { unread == nil }
+
     init() {
         guard let json = SecretStore.load(service: SecretStore.authKeyService),
               let data = json.data(using: .utf8),
               let stored = try? JSONDecoder().decode([StoredKey].self, from: data)
         else { return }
-        // A record whose secret does not derive a public key ID is not a key
-        // — drop it rather than carry one that can never connect.
-        keys = stored.compactMap { record in
-            (try? AuthKey.check(secret: record.secret).get()).map {
-                Key(id: record.id, name: record.name, secret: record.secret, publicKeyId: $0)
+        let read = Self.read(stored, check: AuthKey.check(secret:))
+        keys = read.keys
+        unread = read.unread
+        // Make the pruning stick, so a record that is no key doesn't sit in
+        // the Keychain until the next add/rename/delete happens to rewrite
+        // it (refused while the list is unread). Nothing to surface this
+        // early — a failed write just leaves it there.
+        if keys.count != stored.count { persist() }
+    }
+
+    /// The keys among `stored`, and why that is not all of them when a check
+    /// failed. A record whose secret the core refuses is not a key — drop it
+    /// rather than carry one that can never connect. A check that failed says
+    /// nothing about its record, which may be a key: it is left out, the keys
+    /// that did check stay usable, and the list counts as unread.
+    static func read(
+        _ stored: [StoredKey], check: (String) -> AuthKey.Check
+    ) -> (keys: [Key], unread: ValidationError?) {
+        var keys: [Key] = []
+        var unread: ValidationError?
+        for record in stored {
+            switch check(record.secret) {
+            case .valid(let publicKeyId):
+                keys.append(Key(
+                    id: record.id, name: record.name, secret: record.secret,
+                    publicKeyId: publicKeyId))
+            case .refused:
+                continue
+            case .failed(let reason):
+                unread = .init(
+                    message: "Couldn't read the whole key list: a stored key could not be "
+                        + "checked (\(reason)). Keys can't be changed until it can be read.")
             }
         }
-        // Make the pruning stick, so a corrupt record doesn't sit in the
-        // Keychain until the next add/rename/delete happens to rewrite it.
-        // Nothing to surface this early — a failed write just leaves it there.
-        if keys.count != stored.count { persist() }
+        return (keys, unread)
     }
 
     func key(id: String) -> Key? {
@@ -62,6 +100,7 @@ final class AuthKeyStore: ObservableObject {
     /// secret must parse; the same keypair twice under two names is an
     /// accidental re-add, not a use case.
     func add(name rawName: String, secret: String) -> Result<Key, ValidationError> {
+        if let unread { return .failure(unread) }
         let name: String
         switch validated(name: rawName, excluding: nil) {
         case .success(let valid): name = valid
@@ -70,8 +109,10 @@ final class AuthKeyStore: ObservableObject {
         let secret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         let publicKeyId: String
         switch AuthKey.check(secret: secret) {
-        case .success(let derived): publicKeyId = derived
-        case .failure(let refusal): return .failure(.init(message: refusal.message))
+        case .valid(let derived): publicKeyId = derived
+        case .refused(let refusal): return .failure(.init(message: refusal.message))
+        case .failed(let reason):
+            return .failure(.init(message: "The key could not be checked: \(reason)."))
         }
         if let other = keys.first(where: { $0.publicKeyId == publicKeyId }) {
             return .failure(.init(message: "Key \"\(other.name)\" already holds this secret."))
@@ -89,6 +130,7 @@ final class AuthKeyStore: ObservableObject {
 
     /// Rename `id`; returns a user-facing error when the new name is invalid.
     func rename(id: String, to newName: String) -> ValidationError? {
+        if let unread { return unread }
         guard let index = keys.firstIndex(where: { $0.id == id }) else { return nil }
         switch validated(name: newName, excluding: id) {
         case .success(let name):
@@ -107,6 +149,7 @@ final class AuthKeyStore: ObservableObject {
     /// Delete `id`; returns a user-facing error when the removal couldn't be
     /// written back (the key stays listed then, since it's still stored).
     func delete(id: String) -> ValidationError? {
+        if let unread { return unread }
         guard let index = keys.firstIndex(where: { $0.id == id }) else { return nil }
         let removed = keys.remove(at: index)
         if let error = persist() {
@@ -139,6 +182,7 @@ final class AuthKeyStore: ObservableObject {
     /// at the next launch.
     @discardableResult
     private func persist() -> ValidationError? {
+        if let unread { return unread }
         let stored = keys.map { StoredKey(id: $0.id, name: $0.name, secret: $0.secret) }
         guard let data = try? JSONEncoder().encode(stored),
               let json = String(data: data, encoding: .utf8)
