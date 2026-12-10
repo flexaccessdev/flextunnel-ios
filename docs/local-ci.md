@@ -114,8 +114,8 @@ FLEXTUNNEL_LOCAL_XCFRAMEWORK=1 ci/e2e.sh
 ```
 
 `ci/e2e.sh` downloads the server from the flextunnel release the app's core is
-pinned to (`flextunnel-macos-arm64`), checked against the sha256 digest GitHub
-reports for it. With `FLEXTUNNEL_LOCAL_XCFRAMEWORK=1`, it builds the server from
+pinned to (`flextunnel-macos-arm64.gz`), checked against the sha256 digest
+GitHub reports for it, and unpacks it. With `FLEXTUNNEL_LOCAL_XCFRAMEWORK=1`, it builds the server from
 the sibling working tree instead and links the app to the existing local
 xcframework; rebuild that artifact first. `flexaccess-keys` is the release
 binary of the tag the selected server source resolves in its `Cargo.lock`
