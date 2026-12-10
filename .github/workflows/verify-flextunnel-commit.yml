@@ -32,7 +32,7 @@ permissions:
 jobs:
   verify:
     name: Verify (build against pinned flextunnel commit)
-    runs-on: macos-latest
+    runs-on: macvm
     timeout-minutes: 90
     env:
       # Link the locally built xcframework (../flextunnel/dist/ios) via the
