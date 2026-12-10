@@ -46,6 +46,14 @@ name: Release unsigned iOS (Manual)
 # when the client graduates. Manual only.
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: "Runner for the macOS jobs: the self-hosted macvm runners, or GitHub's macos-latest when they are down or for a run from a branch other than main"
+        type: choice
+        options:
+          - macvm
+          - macos-latest
+        default: macvm
 
 permissions:
   contents: write
@@ -128,7 +136,7 @@ jobs:
   build:
     needs: setup
     name: Build unsigned IPA and archive
-    runs-on: macvm
+    runs-on: ${{ inputs.mac_runner }}
     timeout-minutes: 30
 
     steps:
