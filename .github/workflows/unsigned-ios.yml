@@ -86,11 +86,11 @@ jobs:
           versions="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' project.yml | sort -u)"
           builds="$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?.*/\1/p' project.yml | sort -u)"
           [[ -n "$versions" && "$(wc -l <<<"$versions")" -eq 1 ]] || {
-            echo "::error::project.yml must declare exactly one MARKETING_VERSION across targets (found: $(echo $versions))"
+            echo "::error::project.yml must declare exactly one MARKETING_VERSION across targets (found: $(paste -sd" " - <<<"$versions"))"
             exit 1
           }
           [[ -n "$builds" && "$(wc -l <<<"$builds")" -eq 1 ]] || {
-            echo "::error::project.yml must declare exactly one CURRENT_PROJECT_VERSION across targets (found: $(echo $builds))"
+            echo "::error::project.yml must declare exactly one CURRENT_PROJECT_VERSION across targets (found: $(paste -sd" " - <<<"$builds"))"
             exit 1
           }
           version="$versions"
@@ -99,14 +99,16 @@ jobs:
             echo "::error::Could not parse FLEXTUNNEL_CORE_VERSION from project.yml"
             exit 1
           }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "build=$builds" >> "$GITHUB_OUTPUT"
-          echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "release_title=Alpha (${{ github.ref_name }}) iOS v$version ($builds, core $core)" >> "$GITHUB_OUTPUT"
-          else
-            echo "release_title=Alpha iOS v$version ($builds, core $core)" >> "$GITHUB_OUTPUT"
-          fi
+          {
+            echo "version=$version"
+            echo "build=$builds"
+            echo "release_tag=v$version"
+            if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+              echo "release_title=Alpha (${{ github.ref_name }}) iOS v$version ($builds, core $core)"
+            else
+              echo "release_title=Alpha iOS v$version ($builds, core $core)"
+            fi
+          } >> "$GITHUB_OUTPUT"
 
       - name: Abort if tag already exists
         run: |
