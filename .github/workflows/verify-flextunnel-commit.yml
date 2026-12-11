@@ -75,7 +75,23 @@ jobs:
           echo "flextunnel @ $(git -C flextunnel rev-parse HEAD)"
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        # Only when missing: a self-hosted runner's Homebrew is shared by its
+        # jobs, which must not upgrade a tool under each other.
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+
+      # The Rust build's target dir, flextunnel/target, is the one thing here
+      # worth a cache: GitHub's on its runners, the restic one on a self-hosted
+      # runner (devtools' claude/github-runners.md, "Build cache"). Saved right
+      # after the build, so a failure in the Xcode step does not cost it.
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: flextunnel
+      - name: Restore the cargo target dir (self-hosted runner, restic)
+        if: runner.environment == 'self-hosted'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/flextunnel/target
+        run: gha-cargo-cache restore ios-xcframework
 
       # Produces flextunnel/dist/ios/libflextunnel.xcframework, which the
       # committed symlink resolves to. Must run before project generation / build
@@ -83,6 +99,12 @@ jobs:
       - name: Build libflextunnel.xcframework from pinned flextunnel
         working-directory: flextunnel
         run: ./build-ios.sh release
+
+      - name: Save the cargo target dir (self-hosted runner, restic)
+        if: runner.environment == 'self-hosted'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/flextunnel/target
+        run: gha-cargo-cache save ios-xcframework
 
       - name: Generate Xcode project
         working-directory: flextunnel-ios
@@ -103,3 +125,11 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM="" \
             COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Empty the workspace (self-hosted runner)
+        # A self-hosted runner keeps the workspace after the job. devtools'
+        # claude/github-runners.md, "Cleanup and concurrent jobs".
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + ||
+            echo "::warning::could not empty the workspace"
