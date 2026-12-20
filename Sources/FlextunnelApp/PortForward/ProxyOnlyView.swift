@@ -125,6 +125,13 @@ struct ProxyOnlyView: View {
                             + destination.routedDomains + destination.routedCIDRs)
                             .joined(separator: "\n"),
                         monospace: true)
+                    if destination.loopbackRefused {
+                        Text(verbatim: "\(RouteTable.loopbackHost(destination.name)): server: not allowed")
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("forwarding.loopbackRefused.\(destination.name)")
+                    }
                     if destination.state == .connected {
                         Button {
                             connPathTarget = ConnPathTarget(name: destination.name)

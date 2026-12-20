@@ -235,7 +235,13 @@ struct TunnelStatusSheet: View {
         ForEach(proxy.destinations) { destination in
             Section {
                 DestinationStateRow(destination: destination)
-                RouteRow(systemImage: "server.rack", text: RouteTable.loopbackHost(destination.name), note: "with a port: the server itself, if it allows loopback")
+                RouteRow(
+                    systemImage: "server.rack",
+                    text: RouteTable.loopbackHost(destination.name),
+                    note: "with a port: the server itself, if it allows loopback",
+                    badge: destination.loopbackRefused
+                        ? ("server: not allowed", "tunnelStatus.loopbackRefused.\(destination.name)")
+                        : nil)
                 ForEach(destination.routedDomains, id: \.self) { domain in
                     RouteRow(systemImage: "globe", text: domain)
                 }
@@ -384,6 +390,10 @@ private struct RouteRow: View {
     let systemImage: String
     let text: String
     var note: String?
+    /// What the server said of this route, in red, with its accessibility
+    /// identifier: the loopback name's row carries one when the server
+    /// refuses it.
+    var badge: (label: String, identifier: String)?
 
     var body: some View {
         Label {
@@ -391,16 +401,22 @@ private struct RouteRow: View {
                 Text(text)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("tunnelStatus.route")
                 if let note {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if let badge {
+                    Text(badge.label)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier(badge.identifier)
                 }
             }
         } icon: {
             Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
         }
-        .accessibilityIdentifier("tunnelStatus.route")
     }
 }

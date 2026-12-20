@@ -57,8 +57,16 @@ final class ProxyController: ObservableObject {
         var lastError: String?
         var routedDomains: [String]
         var routedCIDRs: [String]
+        /// Whether the server serves its own loopback, which the destination's
+        /// loopback name reaches: false when it turned it off and refuses the
+        /// name. Read with the server's routes on each connection and kept
+        /// while idle; nil until a connection has read them.
+        var serverImplicitLoopback: Bool?
 
         var id: String { name }
+
+        /// The server is known to refuse this destination's loopback name.
+        var loopbackRefused: Bool { serverImplicitLoopback == false }
 
         /// Idle after a failed attempt: it retries on its next use, not before.
         var lastAttemptFailed: Bool { state == .idle && lastError != nil }
@@ -783,7 +791,8 @@ final class ProxyController: ObservableObject {
                 state: state,
                 lastError: entry["last_error"] as? String,
                 routedDomains: entry["routed_domains"] as? [String] ?? [],
-                routedCIDRs: entry["routed_cidrs"] as? [String] ?? [])
+                routedCIDRs: entry["routed_cidrs"] as? [String] ?? [],
+                serverImplicitLoopback: entry["server_implicit_loopback"] as? Bool)
         })
     }
 

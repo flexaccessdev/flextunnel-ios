@@ -18,7 +18,7 @@ final class BrowserE2ETests: XCTestCase {
         /// Routes nothing. Its own loopback is still reachable, by the
         /// loopback name of the destination that points at it.
         case plain
-        /// Routes a CIDR (TEST-NET-3).
+        /// Routes a CIDR (TEST-NET-3), and turns its implicit loopback off.
         case cidr
 
         /// Its name on `ci/e2e.sh`'s control endpoint, for one it can stop.
@@ -48,6 +48,8 @@ final class BrowserE2ETests: XCTestCase {
     /// an address rather than go out as a search.
     private static let plainLoopback = "plain.localhost.flextunnel.internal"
     private static let cidrName = "cidr"
+    /// The CIDR server's loopback name, which that server refuses.
+    private static let cidrLoopback = "cidr.localhost.flextunnel.internal"
 
     private var app: XCUIApplication!
     private var nodes: [Server: String] = [:]
@@ -221,6 +223,9 @@ final class BrowserE2ETests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Through \(Self.plainName)"].exists, "this page's route")
         XCTAssertEqual(destinationState(Self.plainName), "Connected")
         XCTAssertEqual(destinationState(Self.siteName), "Idle", "a destination nothing used was connected")
+        XCTAssertFalse(
+            app.staticTexts["tunnelStatus.loopbackRefused.\(Self.plainName)"].exists,
+            "the plain server serves its loopback")
         app.navigationBars["Tunnel"].buttons["Done"].tap()
 
         // Using the other destination connects it alongside the first: one
@@ -415,6 +420,31 @@ final class BrowserE2ETests: XCTestCase {
         XCTAssertTrue(
             waitForServerLog(.cidr, toContain: tunneledAddress, timeout: Self.outageFailureTimeout),
             "\(tunneledAddress) never came through \(Self.cidrName)")
+    }
+
+    /// A server that turned its implicit loopback off refuses its destination's
+    /// loopback name. Until a connection has read the server's routes the app
+    /// can't know it; once one has, the status sheet marks the loopback row.
+    func testLoopbackNameIsMarkedWhenTheServerRefusesIt() {
+        connect(with: .network)
+        let badge = app.staticTexts["tunnelStatus.loopbackRefused.\(Self.cidrName)"]
+
+        app.buttons["browser.tunnelStatus"].tap()
+        XCTAssertTrue(app.staticTexts["tunnelStatus.title"].waitForExistence(timeout: 5))
+        XCTAssertEqual(destinationState(Self.cidrName), "Idle")
+        XCTAssertFalse(badge.exists, "marked before any connection read the server's routes")
+        app.navigationBars["Tunnel"].buttons["Done"].tap()
+
+        // The request connects the destination, which reads the server's
+        // routes; the server then refuses the name itself.
+        open("http://\(Self.cidrLoopback):\(sitePort)/")
+        waitForTunnelStatus("Connected")
+
+        app.buttons["browser.tunnelStatus"].tap()
+        XCTAssertTrue(app.staticTexts["tunnelStatus.title"].waitForExistence(timeout: 5))
+        reveal(badge)
+        XCTAssertEqual(badge.label, "server: not allowed")
+        snapshot("tunnel-status-loopback-refused")
     }
 
     /// The setup screen lists the destinations, and its editor checks a new
