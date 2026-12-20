@@ -121,7 +121,7 @@ struct ProxyOnlyView: View {
                     InfoRow("Server node id", destination.serverNodeID, monospace: true)
                     InfoRow(
                         "Reaches",
-                        (["\(RouteTable.loopbackHost(destination.name)) (with a port: the server itself)"]
+                        (["\(RouteTable.loopbackHost(destination.name)) (with a port: the server itself, if it allows loopback)"]
                             + destination.routedDomains + destination.routedCIDRs)
                             .joined(separator: "\n"),
                         monospace: true)

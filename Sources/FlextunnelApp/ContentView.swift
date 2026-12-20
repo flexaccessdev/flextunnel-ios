@@ -394,7 +394,8 @@ struct ContentView: View {
         } footer: {
             Text("Each destination is a server, under the name you give it: "
                 + "<name>.localhost.flextunnel.internal with a port is the port on the server "
-                + "itself, and its routes are the other hosts sent through it. A server is only connected when "
+                + "itself, unless it turns its loopback off, and its routes are the other hosts sent "
+                + "through it. A server is only connected when "
                 + "something is first sent to it.")
         }
     }
