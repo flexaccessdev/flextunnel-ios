@@ -235,7 +235,7 @@ struct TunnelStatusSheet: View {
         ForEach(proxy.destinations) { destination in
             Section {
                 DestinationStateRow(destination: destination)
-                RouteRow(systemImage: "server.rack", text: RouteTable.loopbackHost(destination.name), note: "with a port: the server itself")
+                RouteRow(systemImage: "server.rack", text: RouteTable.loopbackHost(destination.name), note: "with a port: the server itself, if it allows loopback")
                 ForEach(destination.routedDomains, id: \.self) { domain in
                     RouteRow(systemImage: "globe", text: domain)
                 }

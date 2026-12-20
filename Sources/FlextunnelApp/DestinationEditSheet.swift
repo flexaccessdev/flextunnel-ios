@@ -101,7 +101,8 @@ struct DestinationEditSheet: View {
                     Text("The name is yours to pick — one word of letters, digits and "
                         + "hyphens, unique among the destinations. "
                         + "\(RouteTable.loopbackHost(loopbackLabel)) with a port is that port "
-                        + "on the server itself — the server's own localhost. The server "
+                        + "on the server itself — the server's own localhost, unless the "
+                        + "server turns its loopback off. The server "
                         + "shows its node id and key fingerprint at startup; this device "
                         + "connects only to a server that proves the key behind the "
                         + "fingerprint.")
