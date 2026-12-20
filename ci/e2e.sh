@@ -26,7 +26,8 @@
 #     so the fixture site loads through it too;
 #   - a third server whose set is a CIDR (TEST-NET-3). A destination routing a
 #     network turns off the browser's hostname scoping (every page goes
-#     through the in-app proxy);
+#     through the in-app proxy). It turns its implicit loopback off, so its
+#     destination's loopback name is refused and the app marks it;
 #   - a control endpoint on loopback (ci/e2e/control.py) that owns the routed
 #     and CIDR servers, so a test can stop and restart one to make it
 #     unreachable, and read a server's log.
@@ -184,6 +185,7 @@ secret_file = "$PWD/$RUN/cidr-server.key"
 auth_key_file = "$PWD/$RUN/cidr-server-auth.key"
 authorized_clients_file = "$PWD/$RUN/authorized_clients"
 routed_cidrs = ["203.0.113.0/24"]
+allow_implicit_loopback = false
 EOF
 
 # The servers a test may stop, for the control endpoint to own. The CIDR server
