@@ -689,9 +689,8 @@ final class BrowserE2ETests: XCTestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["flextunnel"].waitForExistence(timeout: 5))
 
-        for _ in 0..<8 where !(networks.exists && networks.isHittable) {
-            app.swipeDown()
-        }
+        // Below the button that opened the editor.
+        scrollTo(networks)
         networks.tap()
         networks.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "10.147.0.0/16\n")
         XCTAssertEqual(networks.value as? String, "10.147.0.0/16")
