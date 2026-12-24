@@ -56,3 +56,35 @@ struct PortForward: Identifiable, Codable, Equatable {
         "localhost:\(localPort) → \(remoteHost):\(remotePort)"
     }
 }
+
+/// A local port that another forward already has: what to say about it, and
+/// the next port no forward has, to offer instead. Whether another app holds
+/// that one is only known once the forward listens.
+struct LocalPortCollision: Equatable {
+    let message: String
+    let freePort: UInt16?
+}
+
+extension [PortForward] {
+    /// What `port` collides with, leaving out the forward being edited. A
+    /// local port belongs to one forward, whichever destination it goes
+    /// through and whether or not it is switched on. The forward is named with
+    /// the `destination` that routes its host: several destinations often have
+    /// a forward for the same service, with much the same name.
+    func localPortCollision(
+        _ port: UInt16, excluding id: UUID?, destination: (String) -> String?
+    ) -> LocalPortCollision? {
+        let others = filter { $0.id != id }
+        guard let owner = others.first(where: { $0.localPort == port }) else { return nil }
+        let via = destination(owner.remoteHost).map { " via \($0)" } ?? ""
+        let taken = Set(others.map(\.localPort))
+        // The next one up, else the nearest below; never one below 1024,
+        // which apps usually can't bind.
+        let above = (Swift.max(port, 1023)...UInt16.max).dropFirst()
+        let freePort = above.first { !taken.contains($0) }
+            ?? (1024...UInt16.max).last { $0 < port && !taken.contains($0) }
+        return LocalPortCollision(
+            message: "Port \(port) is already used by forward “\(owner.displayName)”\(via).",
+            freePort: freePort)
+    }
+}
