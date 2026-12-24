@@ -369,12 +369,12 @@ final class ProxyController: ObservableObject {
     }
 
     /// Scene-phase mirror from `ContentView`. Backgrounded, the health poll
-    /// drops to minute cadence and the core slows each connected destination's
-    /// heartbeat — that connection's only periodic traffic — from every 10s to
-    /// every 60s (each destination beats on its own clock, so several
-    /// connected ones don't line up); foregrounded, both snap back, the core
-    /// ends any retry backoff in progress, and an immediate poll refreshes the
-    /// UI.
+    /// drops to minute cadence, and the core disconnects a destination with no
+    /// stream open after 60s unused and slows the heartbeat of the others from
+    /// every 10s to every 60s (each destination beats on its own clock, so
+    /// several connected ones don't line up); foregrounded, all of it snaps
+    /// back, the core ends any retry backoff in progress, and an immediate poll
+    /// refreshes the UI.
     func setBackgrounded(_ backgrounded: Bool) {
         guard backgrounded != isBackgrounded else { return }
         isBackgrounded = backgrounded
