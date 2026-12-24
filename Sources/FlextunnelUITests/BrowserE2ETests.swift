@@ -591,6 +591,22 @@ final class BrowserE2ETests: XCTestCase {
         XCTAssertEqual(app.switches["forward.enabled"].value as? String, "0", "an unrouted forward stayed on")
         snapshot("forward-no-route")
 
+        // Switched off, it still has its local port: another forward is told so
+        // at the field, and can take the port offered instead.
+        app.buttons["Add port forward"].tap()
+        let local = app.textFields["forward.localPort"]
+        XCTAssertTrue(local.waitForExistence(timeout: 5))
+        local.tap()
+        local.typeText(closedPort)
+        let collision = app.staticTexts["forward.portCollision"]
+        XCTAssertTrue(collision.waitForExistence(timeout: 5))
+        XCTAssertTrue(collision.label.contains("unrouted.example.com:\(sitePort)"), collision.label)
+        snapshot("forward-port-collision")
+        app.buttons["forward.useFreePort"].tap()
+        XCTAssertTrue(collision.waitForNonExistence(timeout: 5))
+        XCTAssertNotEqual(local.value as? String, closedPort)
+        app.buttons["Cancel"].tap()
+
         // The fixture site listens on the Mac's loopback: the plain server's own.
         addForward(localPort: forwardPort, host: Self.plainLoopback, port: "\(sitePort)")
         scrollTo(app.staticTexts["via \(Self.plainName)"])

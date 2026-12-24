@@ -113,10 +113,6 @@ final class PortForwardController: ObservableObject {
         applyDesired()
     }
 
-    func isLocalPortTaken(_ port: UInt16, excluding id: UUID?) -> Bool {
-        forwards.contains { $0.localPort == port && $0.id != id }
-    }
-
     func disableAll() {
         var changed = false
         for index in forwards.indices where forwards[index].enabled {

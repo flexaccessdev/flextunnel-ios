@@ -60,7 +60,7 @@ struct ProxyOnlyView: View {
             .sheet(item: $editingDraft) { draft in
                 ForwardEditSheet(
                     draft: draft,
-                    isLocalPortTaken: { store.isLocalPortTaken($0, excluding: draft.existingID) },
+                    forwards: store.forwards,
                     destination: { proxy.routeTable?.destination(for: $0) },
                     onSave: { forward in
                         if draft.existingID != nil {
@@ -337,7 +337,8 @@ private struct ForwardDraft: Identifiable {
 
 private struct ForwardEditSheet: View {
     @State var draft: ForwardDraft
-    let isLocalPortTaken: (UInt16) -> Bool
+    /// Every forward there is, the one being edited included.
+    let forwards: [PortForward]
     /// The destination that routes a host, or nil when none does.
     let destination: (String) -> String?
     let onSave: (PortForward) -> Void
@@ -358,6 +359,18 @@ private struct ForwardEditSheet: View {
                         Text("Ports below 1024 usually can't be bound by apps.")
                             .font(.footnote)
                             .foregroundStyle(.orange)
+                    }
+                    if let collision = localPortCollision {
+                        Text(collision.message)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("forward.portCollision")
+                        if let freePort = collision.freePort {
+                            Button("Use \(String(freePort))") {
+                                draft.localPortText = String(freePort)
+                            }
+                            .accessibilityIdentifier("forward.useFreePort")
+                        }
                     }
                 }
                 Section {
@@ -410,6 +423,12 @@ private struct ForwardEditSheet: View {
 
     private var parsedLocalPort: UInt16? { parsePort(draft.localPortText) }
     private var parsedRemotePort: UInt16? { parsePort(draft.remotePortText) }
+    /// Said at the port's own field, before the rest is filled in.
+    private var localPortCollision: LocalPortCollision? {
+        parsedLocalPort.flatMap {
+            forwards.localPortCollision($0, excluding: draft.existingID, destination: destination)
+        }
+    }
     private var trimmedHost: String {
         draft.remoteHost.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -442,7 +461,7 @@ private struct ForwardEditSheet: View {
         guard let localPort = parsedLocalPort,
               let remotePort = parsedRemotePort,
               !trimmedHost.isEmpty,
-              !isLocalPortTaken(localPort) else { return nil }
+              localPortCollision == nil else { return nil }
         return PortForward(
             id: draft.existingID ?? UUID(),
             label: draft.label.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -458,11 +477,6 @@ private struct ForwardEditSheet: View {
         }
         if !draft.localPortText.isEmpty && parsedLocalPort == nil {
             return "Local port must be 1–65535."
-        }
-        if let localPort = parsedLocalPort {
-            if isLocalPortTaken(localPort) {
-                return "Another forward already uses local port \(localPort)."
-            }
         }
         if !draft.remotePortText.isEmpty && parsedRemotePort == nil {
             return "Remote port must be 1–65535."
