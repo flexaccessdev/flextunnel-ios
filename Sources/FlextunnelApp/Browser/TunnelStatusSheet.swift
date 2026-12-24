@@ -283,7 +283,7 @@ struct TunnelStatusSheet: View {
     /// routes cost the browser's scoping.
     private var destinationsFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("A destination connects when something is first sent to it, and disconnects after 5 minutes unused. Its server must route a host too — the server's own list is what it allows.")
+            Text("A destination connects when something is first sent to it, and disconnects after 5 minutes unused, or 1 minute while the app is in the background. Its server must route a host too — the server's own list is what it allows.")
             // A `*` rule or a network turns off WebKit's hostname scoping
             // (`RouteTable.proxyMatchDomains`), so say what that costs: sites
             // on no route then depend on the in-app proxy. The system never

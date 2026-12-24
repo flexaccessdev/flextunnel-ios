@@ -146,7 +146,7 @@ struct ProxyOnlyView: View {
         } header: {
             Text("Destinations")
         } footer: {
-            Text("A destination connects when a forward first uses it, and disconnects after 5 minutes unused. A forward waits for it to connect, and fails if it can't be reached.")
+            Text("A destination connects when a forward first uses it, and disconnects after 5 minutes unused, or 1 minute while the app is in the background. A forward waits for it to connect, and fails if it can't be reached.")
         }
     }
 
