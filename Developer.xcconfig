@@ -1,5 +1,5 @@
 // Committed base signing config, referenced by project.yml (configFiles) so
-// Xcode/xcodebuild builds sign automatically — same idea as ../s3player-app.
+// Xcode/xcodebuild builds sign automatically — same idea as ../s3player-apple.
 //
 // Do NOT put your Team ID here. Per-developer signing lives in the gitignored
 // Developer.local.xcconfig (copy Developer.local.xcconfig.sample and fill it in).
