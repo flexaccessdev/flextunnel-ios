@@ -23,7 +23,7 @@ options:
 
 # Per-developer signing lives in Developer.xcconfig (gitignored). Copy
 # Developer.xcconfig.sample to Developer.xcconfig and set DEVELOPMENT_TEAM so
-# Xcode/xcodebuild builds sign automatically — same pattern as ../s3player-apple.
+# Xcode/xcodebuild builds sign automatically — same pattern as ../s3player-ios.
 configFiles:
   Debug: Developer.xcconfig
   Release: Developer.xcconfig

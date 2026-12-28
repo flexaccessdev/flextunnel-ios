@@ -2,7 +2,7 @@
 
 // Renders the app icon (iOS only) into Sources/FlextunnelApp/Assets.xcassets/
 // AppIcon.appiconset and emits a source-of-truth icon.svg, mirroring the flow in
-// ../s3player-apple/scripts/render-icons.swift — minus the macOS sizes and the
+// ../s3player-ios/scripts/render-icons.swift — minus the macOS sizes and the
 // separate debug variant (this app is iOS-only).
 //
 // Run:  swift scripts/render-icons.swift
